@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Peserta;
-use App\Models\RefAspekPspk;
+use App\Services\Rekap\EventRekapRowBuilder;
 use App\Services\Rekap\RekapGabunganExportService;
 use Rap2hpoutre\FastExcel\FastExcel;
 
@@ -290,11 +290,9 @@ class DownloadRekapController extends Controller
         return (new FastExcel($export_data))->download('rekap-laporan-kompetensi-teknis.xlsx');
     }
 
-    public function downloadRekapPspk($idEvent)
+    public function downloadRekapPspk($idEvent, EventRekapRowBuilder $rowBuilder)
     {
         $tanggal = request()->query('tanggalTes');
-
-        $aspek_potensi = RefAspekPspk::all();
 
         $all_peserta = Peserta::with([
             'event',
@@ -309,30 +307,7 @@ class DownloadRekapController extends Controller
             })
             ->get();
 
-        $export_data = collect();
-
-        foreach ($all_peserta as $peserta) {
-            $nilaiCapaian = $peserta->hasilPspk?->nilai_capaian ?? [];
-
-            $row = [
-                'Nama Peserta' => $peserta->nama,
-                'NIP/NIK' => $peserta->nip ?: $peserta->nik,
-                'Jabatan' => $peserta->jabatan,
-                'Unit Kerja' => $peserta->unit_kerja,
-                'Instansi' => $peserta->instansi,
-            ];
-
-            foreach ($aspek_potensi as $index => $item) {
-                $nilai = $nilaiCapaian[$index] ?? null;
-                $row[$item->nama_aspek] = $nilai !== null && $nilai !== '' ? $nilai : '';
-            }
-
-            $row['JPM'] = $peserta->hasilPspk?->jpm . '%' ?? '';
-            $row['Kategori'] = $peserta->hasilPspk?->kategori ?? '';
-            $row['Tanggal Tes'] = \Carbon\Carbon::parse($peserta->test_started_at)->format('d/m/Y');
-
-            $export_data->push($row);
-        }
+        $export_data = $rowBuilder->buildPspkRows($all_peserta);
 
         return (new FastExcel($export_data))->download('rekap-laporan-pspk.xlsx');
     }

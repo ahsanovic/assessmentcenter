@@ -231,6 +231,7 @@ class EventRekapRowBuilder
 
         foreach ($pesertaList as $peserta) {
             $nilaiCapaian = $peserta->hasilPspk?->nilai_capaian ?? [];
+            $deskripsiAspek = $peserta->hasilPspk?->deskripsi ?? [];
 
             $row = [
                 'Nama Peserta' => $peserta->nama,
@@ -243,6 +244,12 @@ class EventRekapRowBuilder
             foreach ($aspek_potensi as $index => $item) {
                 $nilai = $nilaiCapaian[$index] ?? null;
                 $row[$item->nama_aspek] = $nilai !== null && $nilai !== '' ? $nilai : '';
+            }
+
+            foreach ($aspek_potensi as $item) {
+                $kode = (string) ($item->kode_aspek ?? '');
+                $teks = $kode !== '' ? ($deskripsiAspek[$kode] ?? null) : null;
+                $row['Deskripsi '.$item->nama_aspek] = filled($teks) ? (string) $teks : '';
             }
 
             $row['JPM'] = $peserta->hasilPspk?->jpm !== null ? $peserta->hasilPspk->jpm . '%' : '';
