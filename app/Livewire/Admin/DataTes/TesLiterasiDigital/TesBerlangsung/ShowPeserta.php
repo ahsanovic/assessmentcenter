@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\DataTes\TesLiterasiDigital\TesBerlangsung;
 
 use App\Models\Event;
+use App\Models\LiterasiDigital\JawabanLiterasiDigital;
 use App\Models\LiterasiDigital\UjianLiterasiDigital;
 use App\Models\Peserta;
 use App\Services\LiterasiDigital\LiterasiDigitalUjianService;
@@ -79,8 +80,23 @@ class ShowPeserta extends Component
                 'peserta.unit_kerja',
                 'peserta.instansi',
                 'ujian_literasi_digital.is_finished',
+                'ujian_literasi_digital.jumlah_soal',
                 'ujian_literasi_digital.id as ujian_literasi_digital_id',
                 'ujian_literasi_digital.created_at as mulai_tes',
+            )
+            ->selectSub(
+                JawabanLiterasiDigital::query()
+                    ->selectRaw('count(*)')
+                    ->whereColumn('jawaban_literasi_digital.ujian_id', 'ujian_literasi_digital.id')
+                    ->whereNotNull('jawaban')
+                    ->whereNotIn('jawaban', ['', '0']),
+                'soal_terjawab'
+            )
+            ->selectSub(
+                JawabanLiterasiDigital::query()
+                    ->selectRaw('count(*)')
+                    ->whereColumn('jawaban_literasi_digital.ujian_id', 'ujian_literasi_digital.id'),
+                'soal_paket'
             )
             ->when($this->search, function ($query) {
                 $term = '%'.$this->search.'%';

@@ -38,6 +38,7 @@
                                     <th>Jabatan</th>
                                     <th>Instansi</th>
                                     <th>Mulai Tes</th>
+                                    <th class="text-center">Jumlah Soal /<br><small class="text-muted">Soal Dijawab</small></th>
                                     <th>Status Tes</th>
                                     <th></th>
                                 </tr>
@@ -65,6 +66,17 @@
                                             <span class="badge bg-light text-dark border">
                                                 {{ \Carbon\Carbon::parse($item->mulai_tes)->translatedFormat('d F Y / H:i:s') }}
                                             </span>
+                                        </td>
+                                        <td class="text-center">
+                                            @php
+                                                $_soal = array_values(array_filter(explode(',', (string) $item->soal_id), fn ($id) => $id !== ''));
+                                                $_totalSoal = count($_soal);
+                                                $_terjawab = collect(explode(',', (string) $item->jawaban))
+                                                    ->take($_totalSoal)
+                                                    ->filter(fn ($jawab) => $jawab !== '0' && $jawab !== 0 && $jawab !== null && $jawab !== '')
+                                                    ->count();
+                                            @endphp
+                                            <x-monitoring.progress-answer :answered="$_terjawab" :total="$_totalSoal" />
                                         </td>
                                         <td>
                                             @if ($item->is_finished == 'false')
@@ -117,7 +129,7 @@
                                 @endforeach
                                 @if($data->count() === 0)
                                     <tr>
-                                        <td colspan="8" class="text-center text-muted py-5 ac-empty-state">
+                                        <td colspan="9" class="text-center text-muted py-5 ac-empty-state">
                                             <i class="link-icon" data-feather="inbox" style="font-size: 24px; opacity: 0.7;"></i>
                                             <div class="mt-2 fw-semibold">Tidak ada data peserta...</div>
                                         </td>

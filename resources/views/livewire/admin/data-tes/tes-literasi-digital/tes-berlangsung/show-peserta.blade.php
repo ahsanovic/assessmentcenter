@@ -37,6 +37,7 @@
                                     <th>Jabatan</th>
                                     <th>Instansi<br><small class="text-muted">Unit Kerja</small></th>
                                     <th>Mulai Tes</th>
+                                    <th class="text-center">Jumlah Soal /<br><small class="text-muted">Soal Dijawab</small></th>
                                     <th>Status Tes</th>
                                     <th class="text-center"></th>
                                 </tr>
@@ -75,6 +76,12 @@
                                                 {{ \Carbon\Carbon::parse($item->mulai_tes)->translatedFormat('H:i:s') }}
                                             </span>
                                         </td>
+                                        <td class="text-center">
+                                            <x-monitoring.progress-answer
+                                                :answered="(int) $item->soal_terjawab"
+                                                :total="max((int) $item->jumlah_soal, (int) $item->soal_paket)"
+                                            />
+                                        </td>
                                         <td>
                                             @if ($item->is_finished == 'false')
                                                 <span class="badge bg-danger text-white">Belum Selesai</span>
@@ -103,7 +110,7 @@
 
                                 @if($data->count() === 0)
                                     <tr wire:key="ujian-literasi-kosong">
-                                        <td colspan="7" class="text-center text-muted py-5 ac-empty-state">
+                                        <td colspan="8" class="text-center text-muted py-5 ac-empty-state">
                                             <i class="link-icon" data-feather="inbox" style="font-size: 24px; opacity: 0.7;"></i>
                                             <div class="mt-2 fw-semibold">Tidak ada data peserta...</div>
                                         </td>

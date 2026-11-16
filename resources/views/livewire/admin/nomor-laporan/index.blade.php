@@ -54,7 +54,7 @@
                             <thead class="table-light border-bottom">
                                 <tr>
                                     <th class="text-center" style="width: 45px;">#</th>
-                                    <th>Event</th>
+                                    <th class="text-wrap ac-col-event-name">Event</th>
                                     <th>Metode Tes</th>
                                     <th>Nomor Laporan</th>
                                     <th>Tanggal Laporan</th>
@@ -65,7 +65,12 @@
                                 @foreach ($data as $index => $item)
                                     <tr class="@if($loop->iteration % 2 == 1) bg-body @endif border-bottom">
                                         <td class="text-center text-secondary fw-bold">{{ $data->firstItem() + $index }}</td>
-                                        <td class="text-wrap">{{ $item->event?->nama_event }}</td>
+                                        <td class="text-wrap ac-col-event-name">
+                                            <x-monitoring.event-name-cell
+                                                :nama="$item->event?->nama_event ?: '—'"
+                                                :nama-grup="$item->event?->eventGroup?->nama"
+                                            />
+                                        </td>
                                         <td>{{ $item->event?->metodeTes?->metode_tes }}</td>
                                         <td>{{ $item->nomor }}</td>
                                         <td>{{ \Carbon\Carbon::parse($item->tanggal)->format('d F Y') }}</td>

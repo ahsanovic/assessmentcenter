@@ -61,7 +61,15 @@ class ShowPeserta extends Component
         $data = Peserta::join('ujian_pspk', 'ujian_pspk.peserta_id', '=', 'peserta.id')
             ->whereIn('peserta.id', $this->event->pesertaIdTesPspk->pluck('peserta_id'))
             ->where('ujian_pspk.event_id', $this->id_event)
-            ->select('peserta.*', 'ujian_pspk.is_finished', 'ujian_pspk.id as ujian_pspk_id', 'ujian_pspk.created_at as mulai_tes', 'ujian_pspk.pspk_lv34_entered_sjt_at')
+            ->select(
+                'peserta.*',
+                'ujian_pspk.soal_id',
+                'ujian_pspk.jawaban',
+                'ujian_pspk.is_finished',
+                'ujian_pspk.id as ujian_pspk_id',
+                'ujian_pspk.created_at as mulai_tes',
+                'ujian_pspk.pspk_lv34_entered_sjt_at',
+            )
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
                     $q->where('nama', 'like', '%'.$this->search.'%')

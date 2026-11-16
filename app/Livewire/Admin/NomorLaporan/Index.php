@@ -149,7 +149,7 @@ class Index extends Component
 
     public function render()
     {
-        $data = NomorLaporan::with('event')
+        $data = NomorLaporan::with(['event.eventGroup', 'event.metodeTes'])
             ->when($this->search, fn($query) => $query->where('nomor', 'like', '%' . $this->search . '%'))
             ->when($this->tanggal, function ($query) {
                 $tanggal = date('Y-m-d', strtotime($this->tanggal));
