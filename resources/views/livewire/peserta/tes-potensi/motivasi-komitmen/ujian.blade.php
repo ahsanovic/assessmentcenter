@@ -111,6 +111,7 @@
 
 <div
     wire:ignore
+    data-ujian-timer="motivasi-komitmen"
     x-data="tesPotensiMotivasiKomitmenUjian({
         nomor: {{ (int) $nomor_sekarang }},
         jml: {{ (int) $jml_soal }},
@@ -601,47 +602,11 @@
     });
 </script>
 <script>
-    (function () {
-        if (window.__potensiMotivasiKomitmenTimerStarted) {
-            return;
-        }
-        window.__potensiMotivasiKomitmenTimerStarted = true;
-
-        function timeout() {
-            Swal.fire({
-                title: 'Waktu Habis',
-                text: 'Waktu ujian telah habis, tetapi Anda masih dapat mengerjakan soal sampai selesai. Silahkan mengisi semua jawaban dan pastikan jangan ada yang terlewat!',
-                icon: 'warning',
-                allowOutsideClick: false,
-            });
-        }
-
-        var waktuBerakhir = new Date({{ $timer }} * 1000).getTime();
-
-        var x = setInterval(function() {
-            var now = new Date().getTime();
-            var distance = waktuBerakhir - now;
-
-            var hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-            var minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
-            var seconds = Math.floor((distance % (1000 * 60)) / 1000);
-
-            if (distance < 0) {
-                if (!localStorage.getItem('popup')) {
-                    clearInterval(x);
-                    document.querySelectorAll('.time').forEach(el => el.textContent = 'Waktu Habis');
-                    timeout();
-                    localStorage.setItem('popup', 'viewed');
-                } else {
-                    clearInterval(x);
-                    document.querySelectorAll('.time').forEach(el => el.textContent = 'Waktu Habis');
-                }
-            } else {
-                document.querySelectorAll('.time').forEach(el => {
-                    el.textContent = ('0' + hours).slice(-2) + ' : ' + ('0' + minutes).slice(-2) + ' : ' + ('0' + seconds).slice(-2);
-                });
-            }
-        }, 1000);
-    })();
+    if (window.UjianTimer) {
+        window.UjianTimer.start({
+            scope: 'motivasi-komitmen',
+            endsAt: {{ (int) ($timer ?? 0) }} * 1000
+        });
+    }
 </script>
 @endpush

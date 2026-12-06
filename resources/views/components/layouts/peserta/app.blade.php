@@ -216,6 +216,7 @@
                 };
             }
         </script>
+        <script src="{{ asset('assets/js/ujian-timer.js') }}" data-navigate-once></script>
         @stack('js')
     </body>
 </html>
