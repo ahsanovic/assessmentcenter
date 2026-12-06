@@ -34,8 +34,8 @@ class Index extends Component
     public function render(PesertaParticipationService $participationService)
     {
         $participations = $participationService->getCurrentGroupParticipations();
-        $groupLabel = $participations->first()?->event->eventGroup?->nama
-            ?? $participations->first()?->event->nama_event;
+        $firstEvent = $participations->first()?->event;
+        $groupLabel = $firstEvent?->eventGroup?->nama ?? $firstEvent?->nama_event;
 
         return view('livewire.peserta.dashboard.index', [
             'participations' => $participations,

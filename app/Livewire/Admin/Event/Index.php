@@ -6,6 +6,7 @@ use App\Models\AbsensiEvent;
 use App\Models\Assessor;
 use App\Models\Event;
 use App\Models\EventGroup;
+use App\Models\Peserta;
 use App\Models\RefJabatanDiuji;
 use App\Models\RefMetodeTes;
 use Illuminate\Support\Facades\DB;
@@ -738,7 +739,7 @@ class Index extends Component
     public function deleteConfirmation($id)
     {
         $this->selected_id = $id;
-        $this->dispatch('show-delete-confirmation');
+        $this->dispatch('show-delete-confirmation', message: 'Peserta pada event ini akan dinonaktifkan, kemudian event dihapus.');
     }
 
     public function changeStatusPortofolioConfirmation($id)
@@ -794,11 +795,20 @@ class Index extends Component
     {
         try {
             $data = Event::find($this->selected_id);
-            $old_data = $data->getOriginal();
 
-            activity_log($data, 'delete', 'event', $old_data);
+            if (! $data) {
+                $this->dispatch('toast', ['type' => 'error', 'message' => 'event tidak ditemukan']);
 
-            $data->delete();
+                return;
+            }
+
+            DB::transaction(function () use ($data) {
+                Peserta::where('event_id', $data->id)->update(['is_active' => 'false']);
+
+                activity_log($data, 'delete', 'event', $data->getOriginal());
+
+                $data->delete();
+            });
 
             $this->dispatch('toast', ['type' => 'success', 'message' => 'berhasil menghapus data']);
         } catch (\Throwable $th) {

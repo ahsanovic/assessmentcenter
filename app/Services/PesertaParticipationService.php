@@ -42,13 +42,12 @@ class PesertaParticipationService
 
         $query = Peserta::query()
             ->with(['event.metodeTes', 'event.eventGroup'])
-            ->where('is_active', 'true');
-
-        if ($onlyOngoingEvents) {
-            $query->whereHas('event', function ($query) {
-                $query->where('is_finished', 'false');
+            ->where('is_active', 'true')
+            ->whereHas('event', function ($query) use ($onlyOngoingEvents) {
+                if ($onlyOngoingEvents) {
+                    $query->where('is_finished', 'false');
+                }
             });
-        }
 
         if ($length === 18) {
             $query->where('jenis_peserta_id', 1)->where('nip', $idNumber);
@@ -58,7 +57,10 @@ class PesertaParticipationService
             return collect();
         }
 
-        return $query->orderBy('event_id')->get()->sortBy(fn (Peserta $p) => $p->event->metode_tes_id)->values();
+        return $query->orderBy('event_id')->get()
+            ->filter(fn (Peserta $p) => $p->event !== null)
+            ->sortBy(fn (Peserta $p) => $p->event->metode_tes_id)
+            ->values();
     }
 
     public function participationsMatchingPassword(Collection $participations, string $password): Collection
@@ -74,7 +76,15 @@ class PesertaParticipationService
             return null;
         }
 
-        $anchor = $participations->sortByDesc('event_id')->first();
+        $anchor = $participations
+            ->filter(fn (Peserta $p) => $p->event !== null)
+            ->sortByDesc('event_id')
+            ->first();
+
+        if (! $anchor) {
+            return null;
+        }
+
         $groupKey = $this->groupKeyForEvent($anchor->event);
 
         session([self::SESSION_GROUP_KEY => $groupKey]);
@@ -94,6 +104,12 @@ class PesertaParticipationService
         $groupKey = session(self::SESSION_GROUP_KEY);
 
         if (! $groupKey) {
+            $authPeserta->loadMissing('event');
+
+            if (! $authPeserta->event) {
+                return collect();
+            }
+
             $groupKey = $this->groupKeyForEvent($authPeserta->event);
             session([self::SESSION_GROUP_KEY => $groupKey]);
         }
@@ -117,7 +133,13 @@ class PesertaParticipationService
             $groupId = (int) str_replace('group_', '', $groupKey);
 
             return $participations
-                ->filter(fn (Peserta $p) => $p->event->event_group_id === $groupId)
+                ->filter(function (Peserta $p) use ($groupId) {
+                    if (! $p->event) {
+                        return false;
+                    }
+
+                    return $p->event->event_group_id === $groupId;
+                })
                 ->values();
         }
 

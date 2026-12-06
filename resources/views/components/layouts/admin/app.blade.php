@@ -140,8 +140,10 @@
         });
     </script>
     <script>
-        window.addEventListener('show-delete-confirmation', data => {
-            Swal.fire({
+        window.addEventListener('show-delete-confirmation', (event) => {
+            const detail = event && event.detail ? event.detail : {};
+            const message = typeof detail.message === 'string' ? detail.message : '';
+            const options = {
                 title: 'Apakah anda yakin?',
                 icon: 'warning',
                 showCancelButton: true,
@@ -149,7 +151,13 @@
                 cancelButtonColor: '#d33',
                 confirmButtonText: 'Hapus!',
                 cancelButtonText: 'Batal'
-            }).then((result) => {
+            };
+
+            if (message !== '') {
+                options.text = message;
+            }
+
+            Swal.fire(options).then((result) => {
                 if (result.isConfirmed) {
                     Livewire.dispatch('delete');
                 }

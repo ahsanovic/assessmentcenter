@@ -55,6 +55,11 @@
         @forelse($participations as $participation)
             @php
                 $event = $participation->event;
+            @endphp
+            @if (! $event)
+                @continue
+            @endif
+            @php
                 $metodeTesId = $event->metode_tes_id;
                 $label = $participationService->metodeTesLabel($metodeTesId);
                 $button = $participationService->dashboardButtonState($participation);
