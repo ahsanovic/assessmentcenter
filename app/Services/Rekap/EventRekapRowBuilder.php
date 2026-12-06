@@ -262,6 +262,16 @@ class EventRekapRowBuilder
         return $export_data;
     }
 
+    /**
+     * Nama kolom ringkasan untuk satu metode, tanpa awalan nama tes.
+     *
+     * @return list<string>
+     */
+    public function summarySnippetColumns(int $metodeTesId): array
+    {
+        return array_keys($this->buildSummarySnippet(new Peserta(), $metodeTesId));
+    }
+
     public function buildSummarySnippet(Peserta $peserta, int $metodeTesId): array
     {
         return match ($metodeTesId) {

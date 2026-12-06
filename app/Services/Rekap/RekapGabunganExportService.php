@@ -64,7 +64,7 @@ class RekapGabunganExportService
             }
 
             $sheet = $spreadsheet->createSheet();
-            $sheet->setTitle($this->sanitizeSheetTitle($event->metodeTes->metode_tes ?? 'Tes ' . $event->id));
+            $sheet->setTitle($this->sanitizeSheetTitle($event->metodeTes?->metode_tes ?? 'Tes ' . $event->id));
             $this->writeSheetFromRows($sheet, $rows);
         }
 
@@ -73,26 +73,40 @@ class RekapGabunganExportService
 
     private function buildSummaryRows(Collection $events, ?string $tanggalTes): Collection
     {
+        $template = [
+            'Nama Peserta' => '',
+            'NIP/NIK' => '',
+            'Jabatan' => '',
+            'Instansi' => '',
+            'Unit Kerja' => '',
+        ];
+
+        foreach ($events as $event) {
+            $prefix = $this->metodePrefix((int) $event->metode_tes_id);
+            foreach ($this->rowBuilder->summarySnippetColumns((int) $event->metode_tes_id) as $column) {
+                $template[$prefix . ' - ' . $column] = '';
+            }
+        }
+
         $merged = [];
 
         foreach ($events as $event) {
             $pesertaList = $this->queryService->getFinishedPesertaForEvent($event, $tanggalTes);
-            $prefix = $this->metodePrefix($event->metode_tes_id);
+            $prefix = $this->metodePrefix((int) $event->metode_tes_id);
 
             foreach ($pesertaList as $peserta) {
                 $key = $this->participantKey($peserta);
 
                 if (! isset($merged[$key])) {
-                    $merged[$key] = [
-                        'Nama Peserta' => $peserta->nama,
-                        'NIP/NIK' => $peserta->nip ?: $peserta->nik,
-                        'Jabatan' => $peserta->jabatan ?? '',
-                        'Instansi' => $peserta->instansi ?? '',
-                        'Unit Kerja' => $peserta->unit_kerja ?? '',
-                    ];
+                    $merged[$key] = $template;
+                    $merged[$key]['Nama Peserta'] = $peserta->nama;
+                    $merged[$key]['NIP/NIK'] = trim((string) ($peserta->nip ?: $peserta->nik ?: ''));
+                    $merged[$key]['Jabatan'] = $peserta->jabatan ?? '';
+                    $merged[$key]['Instansi'] = $peserta->instansi ?? '';
+                    $merged[$key]['Unit Kerja'] = $peserta->unit_kerja ?? '';
                 }
 
-                $snippet = $this->rowBuilder->buildSummarySnippet($peserta, $event->metode_tes_id);
+                $snippet = $this->rowBuilder->buildSummarySnippet($peserta, (int) $event->metode_tes_id);
                 foreach ($snippet as $column => $value) {
                     $merged[$key][$prefix . ' - ' . $column] = $value;
                 }
@@ -121,7 +135,7 @@ class RekapGabunganExportService
             return;
         }
 
-        $headers = array_keys($rows->first());
+        $headers = $this->headersFromRows($rows);
         $colIndex = 1;
         foreach ($headers as $header) {
             $colLetter = Coordinate::stringFromColumnIndex($colIndex);
@@ -141,9 +155,38 @@ class RekapGabunganExportService
         }
     }
 
+    /**
+     * Gabungkan kunci semua baris. Baris pertama saja tidak cukup:
+     * peserta PSPK hanya membawa kolom levelnya sendiri.
+     *
+     * @return list<string>
+     */
+    private function headersFromRows(Collection $rows): array
+    {
+        $headers = [];
+
+        foreach ($rows as $row) {
+            foreach (array_keys($row) as $key) {
+                $headers[$key] = true;
+            }
+        }
+
+        return array_keys($headers);
+    }
+
     private function participantKey(Peserta $peserta): string
     {
-        return $peserta->nip ?: $peserta->nik;
+        $nip = trim((string) ($peserta->nip ?? ''));
+        if ($nip !== '') {
+            return $nip;
+        }
+
+        $nik = trim((string) ($peserta->nik ?? ''));
+        if ($nik !== '') {
+            return $nik;
+        }
+
+        return 'peserta-'.($peserta->id ?? spl_object_id($peserta));
     }
 
     private function metodePrefix(int $metodeTesId): string
