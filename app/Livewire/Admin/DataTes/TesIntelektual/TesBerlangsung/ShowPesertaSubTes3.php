@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\DataTes\TesIntelektual\TesBerlangsung;
 use App\Models\Event;
 use App\Models\Intelektual\UjianIntelektualSubTes3;
 use App\Models\Peserta;
+use App\Services\Statistik\StatusUjianMonitoring;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
@@ -19,17 +20,21 @@ class ShowPesertaSubTes3 extends Component
     use WithPagination;
 
     public $event;
+
     public $id_event;
+
     public $selected_id;
 
     public $showModal = false;
+
     public $waktu;
 
     public $showModalMassal = false;
+
     public $waktuMassal;
 
     #[Url(as: 'q')]
-    public ?string $search =  '';
+    public ?string $search = '';
 
     public function updatedSearch()
     {
@@ -57,17 +62,18 @@ class ShowPesertaSubTes3 extends Component
             ->select('peserta.*', 'soal_id', 'jawaban', 'ujian_intelektual_subtes_3.is_finished', 'ujian_intelektual_subtes_3.id as ujian_intelektual_subtes_3_id', 'ujian_intelektual_subtes_3.created_at as mulai_tes')
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
-                    $q->where('nama', 'like', '%' . $this->search . '%')
-                        ->orWhere('nip', 'like', '%' . $this->search . '%')
-                        ->orWhere('nik', 'like', '%' . $this->search . '%')
-                        ->orWhere('jabatan', 'like', '%' . $this->search . '%')
-                        ->orWhere('instansi', 'like', '%' . $this->search . '%');
+                    $q->where('nama', 'like', '%'.$this->search.'%')
+                        ->orWhere('nip', 'like', '%'.$this->search.'%')
+                        ->orWhere('nik', 'like', '%'.$this->search.'%')
+                        ->orWhere('jabatan', 'like', '%'.$this->search.'%')
+                        ->orWhere('instansi', 'like', '%'.$this->search.'%');
                 });
             })
             ->paginate(10);
 
         return view('livewire.admin.data-tes.tes-intelektual.tes-berlangsung.show-peserta-subtes-3', [
-            'data' => $data
+            'data' => $data,
+            'statusUjian' => StatusUjianMonitoring::untukEvent((int) $this->id_event, 'intelektual-subtes-3'),
         ]);
     }
 
@@ -125,9 +131,10 @@ class ShowPesertaSubTes3 extends Component
 
         try {
             $ujian = UjianIntelektualSubTes3::find($this->selected_id);
-            if (!$ujian) {
+            if (! $ujian) {
                 $this->dispatch('toast', ['type' => 'error', 'message' => 'data tidak ditemukan']);
                 $this->closeModal();
+
                 return;
             }
 
@@ -177,7 +184,7 @@ class ShowPesertaSubTes3 extends Component
 
             $this->dispatch('toast', [
                 'type' => 'success',
-                'message' => 'Berhasil menambah waktu untuk ' . $ujians->count() . ' peserta',
+                'message' => 'Berhasil menambah waktu untuk '.$ujians->count().' peserta',
             ]);
             $this->closeModalMassal();
         } catch (\Throwable $th) {

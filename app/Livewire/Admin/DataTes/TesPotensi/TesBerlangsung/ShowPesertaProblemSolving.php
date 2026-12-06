@@ -3,8 +3,9 @@
 namespace App\Livewire\Admin\DataTes\TesPotensi\TesBerlangsung;
 
 use App\Models\Event;
-use App\Models\ProblemSolving\UjianProblemSolving;
 use App\Models\Peserta;
+use App\Models\ProblemSolving\UjianProblemSolving;
+use App\Services\Statistik\StatusUjianMonitoring;
 use App\Traits\KembalikanSubtesPotensi;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -18,11 +19,13 @@ class ShowPesertaProblemSolving extends Component
     use KembalikanSubtesPotensi, WithPagination;
 
     public $event;
+
     public $id_event;
+
     public $selected_id;
 
     #[Url(as: 'q')]
-    public ?string $search =  '';
+    public ?string $search = '';
 
     public ?string $filterSoalBelumDijawab = '';
 
@@ -57,36 +60,37 @@ class ShowPesertaProblemSolving extends Component
             ->select('peserta.*', 'soal_id', 'jawaban', 'ujian_problem_solving.is_finished', 'ujian_problem_solving.id as ujian_problem_solving_id', 'ujian_problem_solving.created_at as mulai_tes')
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
-                    $q->where('nama', 'like', '%' . $this->search . '%')
-                        ->orWhere('nip', 'like', '%' . $this->search . '%')
-                        ->orWhere('nik', 'like', '%' . $this->search . '%')
-                        ->orWhere('jabatan', 'like', '%' . $this->search . '%')
-                        ->orWhere('unit_kerja', 'like', '%' . $this->search . '%');
+                    $q->where('nama', 'like', '%'.$this->search.'%')
+                        ->orWhere('nip', 'like', '%'.$this->search.'%')
+                        ->orWhere('nik', 'like', '%'.$this->search.'%')
+                        ->orWhere('jabatan', 'like', '%'.$this->search.'%')
+                        ->orWhere('unit_kerja', 'like', '%'.$this->search.'%');
                 });
             })
             ->when($this->filterSoalBelumDijawab === 'ada', function ($query) {
                 // Filter peserta yang memiliki soal belum dijawab
-                $query->where(function($q) {
+                $query->where(function ($q) {
                     $q->whereRaw('ujian_problem_solving.jawaban LIKE \'%,0,%\'')
-                      ->orWhereRaw('ujian_problem_solving.jawaban LIKE \'0,%\'')
-                      ->orWhereRaw('ujian_problem_solving.jawaban LIKE \'%,0\'')
-                      ->orWhereRaw('ujian_problem_solving.jawaban = \'0\'')
-                      ->orWhereRaw('ujian_problem_solving.jawaban LIKE \'%,,\'')
-                      ->orWhereRaw('ujian_problem_solving.jawaban LIKE \'%,,,%\'');
+                        ->orWhereRaw('ujian_problem_solving.jawaban LIKE \'0,%\'')
+                        ->orWhereRaw('ujian_problem_solving.jawaban LIKE \'%,0\'')
+                        ->orWhereRaw('ujian_problem_solving.jawaban = \'0\'')
+                        ->orWhereRaw('ujian_problem_solving.jawaban LIKE \'%,,\'')
+                        ->orWhereRaw('ujian_problem_solving.jawaban LIKE \'%,,,%\'');
                 });
             })
             ->when($this->filterSoalBelumDijawab === 'semua_terjawab', function ($query) {
                 // Filter peserta yang semua soalnya sudah dijawab
                 $query->whereRaw('ujian_problem_solving.jawaban NOT LIKE \'%,0,%\'')
-                      ->whereRaw('ujian_problem_solving.jawaban NOT LIKE \'0,%\'')
-                      ->whereRaw('ujian_problem_solving.jawaban NOT LIKE \'%,0\'')
-                      ->whereRaw('ujian_problem_solving.jawaban != \'0\'')
-                      ->whereRaw('ujian_problem_solving.jawaban NOT LIKE \'%,,%\'');
+                    ->whereRaw('ujian_problem_solving.jawaban NOT LIKE \'0,%\'')
+                    ->whereRaw('ujian_problem_solving.jawaban NOT LIKE \'%,0\'')
+                    ->whereRaw('ujian_problem_solving.jawaban != \'0\'')
+                    ->whereRaw('ujian_problem_solving.jawaban NOT LIKE \'%,,%\'');
             })
             ->paginate(10);
 
         return view('livewire.admin.data-tes.tes-potensi.tes-berlangsung.show-peserta-problem-solving', [
-            'data' => $data
+            'data' => $data,
+            'statusUjian' => StatusUjianMonitoring::untukEvent((int) $this->id_event, 'problem-solving'),
         ]);
     }
 

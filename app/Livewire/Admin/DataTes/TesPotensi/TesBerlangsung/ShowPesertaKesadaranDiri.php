@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\DataTes\TesPotensi\TesBerlangsung;
 use App\Models\Event;
 use App\Models\KesadaranDiri\UjianKesadaranDiri;
 use App\Models\Peserta;
+use App\Services\Statistik\StatusUjianMonitoring;
 use App\Traits\KembalikanSubtesPotensi;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -18,11 +19,13 @@ class ShowPesertaKesadaranDiri extends Component
     use KembalikanSubtesPotensi, WithPagination;
 
     public $event;
+
     public $id_event;
+
     public $selected_id;
 
     #[Url(as: 'q')]
-    public ?string $search =  '';
+    public ?string $search = '';
 
     public ?string $filterSoalBelumDijawab = '';
 
@@ -54,39 +57,40 @@ class ShowPesertaKesadaranDiri extends Component
         $data = Peserta::join('ujian_kesadaran_diri', 'ujian_kesadaran_diri.peserta_id', '=', 'peserta.id')
             ->whereIn('peserta.id', $this->event->pesertaIdTesKesadaranDiri->pluck('peserta_id'))
             ->where('ujian_kesadaran_diri.event_id', $this->id_event)
-            ->select('peserta.*', 'soal_id', 'jawaban','ujian_kesadaran_diri.is_finished', 'ujian_kesadaran_diri.id as ujian_kesadaran_diri_id', 'ujian_kesadaran_diri.created_at as mulai_tes')
+            ->select('peserta.*', 'soal_id', 'jawaban', 'ujian_kesadaran_diri.is_finished', 'ujian_kesadaran_diri.id as ujian_kesadaran_diri_id', 'ujian_kesadaran_diri.created_at as mulai_tes')
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
-                    $q->where('nama', 'like', '%' . $this->search . '%')
-                        ->orWhere('nip', 'like', '%' . $this->search . '%')
-                        ->orWhere('nik', 'like', '%' . $this->search . '%')
-                        ->orWhere('jabatan', 'like', '%' . $this->search . '%')
-                        ->orWhere('unit_kerja', 'like', '%' . $this->search . '%');
+                    $q->where('nama', 'like', '%'.$this->search.'%')
+                        ->orWhere('nip', 'like', '%'.$this->search.'%')
+                        ->orWhere('nik', 'like', '%'.$this->search.'%')
+                        ->orWhere('jabatan', 'like', '%'.$this->search.'%')
+                        ->orWhere('unit_kerja', 'like', '%'.$this->search.'%');
                 });
             })
             ->when($this->filterSoalBelumDijawab === 'ada', function ($query) {
                 // Filter peserta yang memiliki soal belum dijawab
-                $query->where(function($q) {
+                $query->where(function ($q) {
                     $q->whereRaw('ujian_kesadaran_diri.jawaban LIKE \'%,0,%\'')
-                      ->orWhereRaw('ujian_kesadaran_diri.jawaban LIKE \'0,%\'')
-                      ->orWhereRaw('ujian_kesadaran_diri.jawaban LIKE \'%,0\'')
-                      ->orWhereRaw('ujian_kesadaran_diri.jawaban = \'0\'')
-                      ->orWhereRaw('ujian_kesadaran_diri.jawaban LIKE \'%,,\'')
-                      ->orWhereRaw('ujian_kesadaran_diri.jawaban LIKE \'%,,,%\'');
+                        ->orWhereRaw('ujian_kesadaran_diri.jawaban LIKE \'0,%\'')
+                        ->orWhereRaw('ujian_kesadaran_diri.jawaban LIKE \'%,0\'')
+                        ->orWhereRaw('ujian_kesadaran_diri.jawaban = \'0\'')
+                        ->orWhereRaw('ujian_kesadaran_diri.jawaban LIKE \'%,,\'')
+                        ->orWhereRaw('ujian_kesadaran_diri.jawaban LIKE \'%,,,%\'');
                 });
             })
             ->when($this->filterSoalBelumDijawab === 'semua_terjawab', function ($query) {
                 // Filter peserta yang semua soalnya sudah dijawab
                 $query->whereRaw('ujian_kesadaran_diri.jawaban NOT LIKE \'%,0,%\'')
-                      ->whereRaw('ujian_kesadaran_diri.jawaban NOT LIKE \'0,%\'')
-                      ->whereRaw('ujian_kesadaran_diri.jawaban NOT LIKE \'%,0\'')
-                      ->whereRaw('ujian_kesadaran_diri.jawaban != \'0\'')
-                      ->whereRaw('ujian_kesadaran_diri.jawaban NOT LIKE \'%,,%\'');
+                    ->whereRaw('ujian_kesadaran_diri.jawaban NOT LIKE \'0,%\'')
+                    ->whereRaw('ujian_kesadaran_diri.jawaban NOT LIKE \'%,0\'')
+                    ->whereRaw('ujian_kesadaran_diri.jawaban != \'0\'')
+                    ->whereRaw('ujian_kesadaran_diri.jawaban NOT LIKE \'%,,%\'');
             })
             ->paginate(10);
 
         return view('livewire.admin.data-tes.tes-potensi.tes-berlangsung.show-peserta-kesadaran-diri', [
-            'data' => $data
+            'data' => $data,
+            'statusUjian' => StatusUjianMonitoring::untukEvent((int) $this->id_event, 'kesadaran-diri'),
         ]);
     }
 

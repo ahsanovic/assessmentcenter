@@ -6,6 +6,7 @@ use App\Models\CakapDigital\UjianCakapDigital;
 use App\Models\Event;
 use App\Models\Peserta;
 use App\Models\SettingWaktuTes;
+use App\Services\Statistik\StatusUjianMonitoring;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +76,7 @@ class ShowPeserta extends Component
         return view('livewire.admin.data-tes.tes-cakap-digital.tes-berlangsung.show-peserta', [
             'data' => $data,
             'maxTambahanMenit' => $this->durasiUjianMenit(),
+            'statusUjian' => StatusUjianMonitoring::untukEvent((int) $this->id_event, 'cakap-digital'),
         ]);
     }
 

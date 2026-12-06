@@ -22,6 +22,7 @@
                                 </div>
                             </div>
                     </x-monitoring.filter-panel>
+                    <x-monitoring.status-ujian-strip :status="$statusUjian" />
                     <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
                         <button type="button" class="btn btn-primary d-flex align-items-center gap-2" wire:click="openModalMassal">
                             <i class="link-icon" data-feather="users" style="width: 18px; height: 18px;"></i>

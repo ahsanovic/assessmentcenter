@@ -7,6 +7,7 @@ use App\Models\Peserta;
 use App\Models\Pspk\UjianPspk;
 use App\Models\SettingWaktuTes;
 use App\Services\Pspk\PspkFinishUjianService;
+use App\Services\Statistik\StatusUjianMonitoring;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +85,7 @@ class ShowPeserta extends Component
         return view('livewire.admin.data-tes.tes-pspk.tes-berlangsung.show-peserta', [
             'data' => $data,
             'maxTambahanMenit' => $this->durasiUjianMenit(),
+            'statusUjian' => StatusUjianMonitoring::untukEvent((int) $this->id_event, 'pspk'),
         ]);
     }
 
@@ -338,11 +340,13 @@ class ShowPeserta extends Component
 
             if (! $ujian) {
                 $this->dispatch('toast', ['type' => 'error', 'message' => 'Data ujian tidak ditemukan']);
+
                 return;
             }
 
             if ($ujian->event_id != $this->id_event) {
                 $this->dispatch('toast', ['type' => 'error', 'message' => 'Ujian tidak termasuk event ini']);
+
                 return;
             }
 

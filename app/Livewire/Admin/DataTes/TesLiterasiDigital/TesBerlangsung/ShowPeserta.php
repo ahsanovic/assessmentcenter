@@ -7,6 +7,7 @@ use App\Models\LiterasiDigital\JawabanLiterasiDigital;
 use App\Models\LiterasiDigital\UjianLiterasiDigital;
 use App\Models\Peserta;
 use App\Services\LiterasiDigital\LiterasiDigitalUjianService;
+use App\Services\Statistik\StatusUjianMonitoring;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -114,6 +115,7 @@ class ShowPeserta extends Component
         return view('livewire.admin.data-tes.tes-literasi-digital.tes-berlangsung.show-peserta', [
             'data' => $data,
             'maxTambahanMenit' => $this->durasiUjianMenit(),
+            'statusUjian' => StatusUjianMonitoring::untukEvent((int) $this->id_event, 'literasi-digital'),
         ]);
     }
 

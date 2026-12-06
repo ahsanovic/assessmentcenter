@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\DataTes\TesKompetensiTeknis\TesBerlangsung;
 use App\Models\Event;
 use App\Models\KompetensiTeknis\UjianKompetensiTeknis;
 use App\Models\Peserta;
+use App\Services\Statistik\StatusUjianMonitoring;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
@@ -17,11 +18,13 @@ class ShowPeserta extends Component
     use WithPagination;
 
     public $event;
+
     public $id_event;
+
     public $selected_id;
 
     #[Url(as: 'q')]
-    public ?string $search =  '';
+    public ?string $search = '';
 
     public function updatedSearch()
     {
@@ -49,17 +52,18 @@ class ShowPeserta extends Component
             ->select('peserta.*', 'ujian_kompetensi_teknis.is_finished', 'ujian_kompetensi_teknis.id as ujian_kompetensi_teknis_id', 'ujian_kompetensi_teknis.created_at as mulai_tes')
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
-                    $q->where('nama', 'like', '%' . $this->search . '%')
-                        ->orWhere('nip', 'like', '%' . $this->search . '%')
-                        ->orWhere('nik', 'like', '%' . $this->search . '%')
-                        ->orWhere('jabatan', 'like', '%' . $this->search . '%')
-                        ->orWhere('instansi', 'like', '%' . $this->search . '%');
+                    $q->where('nama', 'like', '%'.$this->search.'%')
+                        ->orWhere('nip', 'like', '%'.$this->search.'%')
+                        ->orWhere('nik', 'like', '%'.$this->search.'%')
+                        ->orWhere('jabatan', 'like', '%'.$this->search.'%')
+                        ->orWhere('instansi', 'like', '%'.$this->search.'%');
                 });
             })
             ->paginate(10);
 
         return view('livewire.admin.data-tes.tes-kompetensi-teknis.tes-berlangsung.show-peserta', [
-            'data' => $data
+            'data' => $data,
+            'statusUjian' => StatusUjianMonitoring::untukEvent((int) $this->id_event, 'kompetensi-teknis'),
         ]);
     }
 

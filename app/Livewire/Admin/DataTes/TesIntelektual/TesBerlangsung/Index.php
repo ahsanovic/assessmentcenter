@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\DataTes\TesIntelektual\TesBerlangsung;
 
 use App\Models\Event;
+use App\Services\Statistik\StatusUjianMonitoring;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -50,6 +51,10 @@ class Index extends Component
             ->whereIn('metode_tes_id', [1, 2])
             ->orderByDesc('id')
             ->paginate(10);
+
+        StatusUjianMonitoring::tempel($data, 'intelektual-subtes-1', 'statusSubtes1');
+        StatusUjianMonitoring::tempel($data, 'intelektual-subtes-2', 'statusSubtes2');
+        StatusUjianMonitoring::tempel($data, 'intelektual-subtes-3', 'statusSubtes3');
 
         return view('livewire.admin.data-tes.tes-intelektual.tes-berlangsung.index', compact('data'));
     }

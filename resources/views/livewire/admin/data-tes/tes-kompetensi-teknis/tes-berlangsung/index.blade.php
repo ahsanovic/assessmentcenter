@@ -20,6 +20,7 @@
                                     <th class="text-center" style="width: 45px;">#</th>
                                     <th class="text-wrap">Nama Event</th>
                                     <th class="text-wrap">Jumlah Peserta</th>
+                                    <th class="text-wrap">Status Ujian</th>
                                     <th class="text-wrap">Detail</th>
                                 </tr>
                             </thead>
@@ -30,9 +31,12 @@
                                         <td class="text-wrap">{{ $item->nama_event }}</td>
                                         <td>{{ $item->jumlah_peserta }}</td>
                                         <td>
-                                            <a class="btn btn-xs btn-warning {{ $item->ujian_kompetensi_teknis_count == 0 ? 'disabled' : '' }}" wire:navigate
+                                            <x-monitoring.status-ujian-badges :selesai="$item->statusUjian->selesai" :belum="$item->statusUjian->belum" />
+                                        </td>
+                                        <td>
+                                            <a class="btn btn-xs btn-warning {{ $item->statusUjian->total() == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.kompetensi-teknis.show-peserta', ['idEvent' => $item->id]) }}">
-                                                    {{ $item->ujian_kompetensi_teknis_count }} orang
+                                                    {{ $item->statusUjian->total() }} orang
                                             </a>
                                         </td>
                                     </tr>

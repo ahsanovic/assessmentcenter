@@ -36,18 +36,21 @@
                                                 href="{{ route('admin.tes-berlangsung.intelektual.show-peserta-subtes-1', ['idEvent' => $item->id]) }}">
                                                     {{ $item->subtes1_berlangsung_count }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusSubtes1->selesai" :belum="$item->statusSubtes1->belum" />
                                         </td>
                                         <td>
                                             <a class="btn btn-xs btn-warning {{ $item->subtes2_berlangsung_count == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.intelektual.show-peserta-subtes-2', ['idEvent' => $item->id]) }}">
                                                     {{ $item->subtes2_berlangsung_count }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusSubtes2->selesai" :belum="$item->statusSubtes2->belum" />
                                         </td>
                                         <td>
                                             <a class="btn btn-xs btn-warning {{ $item->subtes3_berlangsung_count == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.intelektual.show-peserta-subtes-3', ['idEvent' => $item->id]) }}">
                                                     {{ $item->subtes3_berlangsung_count }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusSubtes3->selesai" :belum="$item->statusSubtes3->belum" />
                                         </td>
                                     </tr>
                                 @endforeach

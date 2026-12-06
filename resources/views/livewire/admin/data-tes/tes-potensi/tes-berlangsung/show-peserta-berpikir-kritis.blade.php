@@ -29,6 +29,7 @@
                                 </div>
                             </div>
                     </x-monitoring.filter-panel>
+                    <x-monitoring.status-ujian-strip :status="$statusUjian" />
                     <div class="table-responsive">
                         <table class="table ac-data-table table-hover align-middle" style="overflow:hidden;">
                             <thead class="table-light border-bottom">

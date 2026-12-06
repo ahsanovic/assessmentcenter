@@ -36,46 +36,53 @@
                                         <td class="text-wrap ac-col-event-name"><x-monitoring.event-name-cell :nama="$item->nama_event" :nama-grup="$item->eventGroup?->nama" /></td>
                                         <td><x-monitoring.peserta-terdaftar-mulai :terdaftar="$item->peserta_count" :mulai="$item->peserta_mulai_ujian_count" /></td>
                                         <td>
-                                            <a class="btn btn-xs btn-warning {{ $item->ujian_interpersonal_count == 0 ? 'disabled' : '' }}" wire:navigate
+                                            <a class="btn btn-xs btn-warning {{ $item->statusInterpersonal->total() == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.show-peserta-interpersonal', ['idEvent' => $item->id]) }}">
-                                                    {{ $item->ujian_interpersonal_count }} orang
+                                                    {{ $item->statusInterpersonal->total() }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusInterpersonal->selesai" :belum="$item->statusInterpersonal->belum" />
                                         </td>
                                         <td>
-                                            <a class="btn btn-xs btn-warning {{ $item->ujian_kesadaran_diri_count == 0 ? 'disabled' : '' }}" wire:navigate
+                                            <a class="btn btn-xs btn-warning {{ $item->statusKesadaranDiri->total() == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.show-peserta-kesadaran-diri', ['idEvent' => $item->id]) }}">
-                                                    {{ $item->ujian_kesadaran_diri_count }} orang
+                                                    {{ $item->statusKesadaranDiri->total() }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusKesadaranDiri->selesai" :belum="$item->statusKesadaranDiri->belum" />
                                         </td>
                                         <td>
-                                            <a class="btn btn-xs btn-warning {{ $item->ujian_berpikir_kritis_count == 0 ? 'disabled' : '' }}" wire:navigate
+                                            <a class="btn btn-xs btn-warning {{ $item->statusBerpikirKritis->total() == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.show-peserta-berpikir-kritis', ['idEvent' => $item->id]) }}">
-                                                    {{ $item->ujian_berpikir_kritis_count }} orang
+                                                    {{ $item->statusBerpikirKritis->total() }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusBerpikirKritis->selesai" :belum="$item->statusBerpikirKritis->belum" />
                                         </td>
                                         <td>
-                                            <a class="btn btn-xs btn-warning {{ $item->ujian_problem_solving_count == 0 ? 'disabled' : '' }}" wire:navigate
+                                            <a class="btn btn-xs btn-warning {{ $item->statusProblemSolving->total() == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.show-peserta-problem-solving', ['idEvent' => $item->id]) }}">
-                                                    {{ $item->ujian_problem_solving_count }} orang
+                                                    {{ $item->statusProblemSolving->total() }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusProblemSolving->selesai" :belum="$item->statusProblemSolving->belum" />
                                         </td>
                                         <td>
-                                            <a class="btn btn-xs btn-warning {{ $item->ujian_kecerdasan_emosi_count == 0 ? 'disabled' : '' }}" wire:navigate
+                                            <a class="btn btn-xs btn-warning {{ $item->statusKecerdasanEmosi->total() == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.show-peserta-kecerdasan-emosi', ['idEvent' => $item->id]) }}">
-                                                    {{ $item->ujian_kecerdasan_emosi_count }} orang
+                                                    {{ $item->statusKecerdasanEmosi->total() }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusKecerdasanEmosi->selesai" :belum="$item->statusKecerdasanEmosi->belum" />
                                         </td>
                                         <td>
-                                            <a class="btn btn-xs btn-warning {{ $item->ujian_pengembangan_diri_count == 0 ? 'disabled' : '' }}" wire:navigate
+                                            <a class="btn btn-xs btn-warning {{ $item->statusPengembanganDiri->total() == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.show-peserta-pengembangan-diri', ['idEvent' => $item->id]) }}">
-                                                    {{ $item->ujian_pengembangan_diri_count }} orang
+                                                    {{ $item->statusPengembanganDiri->total() }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusPengembanganDiri->selesai" :belum="$item->statusPengembanganDiri->belum" />
                                         </td>
                                         <td>
-                                            <a class="btn btn-xs btn-warning {{ $item->ujian_motivasi_komitmen_count == 0 ? 'disabled' : '' }}" wire:navigate
+                                            <a class="btn btn-xs btn-warning {{ $item->statusMotivasiKomitmen->total() == 0 ? 'disabled' : '' }}" wire:navigate
                                                 href="{{ route('admin.tes-berlangsung.show-peserta-motivasi-komitmen', ['idEvent' => $item->id]) }}">
-                                                    {{ $item->ujian_motivasi_komitmen_count }} orang
+                                                    {{ $item->statusMotivasiKomitmen->total() }} orang
                                             </a>
+                                            <x-monitoring.status-ujian-inline :selesai="$item->statusMotivasiKomitmen->selesai" :belum="$item->statusMotivasiKomitmen->belum" />
                                         </td>
                                     </tr>
                                 @endforeach
