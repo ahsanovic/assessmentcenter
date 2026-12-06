@@ -139,7 +139,7 @@
                                         </div>
                                         <div class="form-check">
                                             <input class="form-check-input" type="radio" id="mekanisme-retribusi" value="retribusi" wire:model.live="mekanisme_penkom" @disabled($isUpdate)>
-                                            <label class="form-check-label @if($isUpdate) text-muted @endif" for="mekanisme-retribusi">Retribusi</label>
+                                            <label class="form-check-label @if($isUpdate) text-muted @endif" for="mekanisme-retribusi">Retribusi/Non Retribusi</label>
                                         </div>
                                         @if($isUpdate)
                                             <small class="text-muted">Mekanisme penkom tidak dapat diubah saat edit.</small>
@@ -340,15 +340,20 @@
 
                     @if($mekanisme_penkom === 'retribusi')
                     {{-- ============ PANITIA RETRIBUSI ============ --}}
-                    <div class="card border-0 shadow-sm">
+                    <div class="card border-0 shadow-sm" wire:key="panitia-retribusi">
                         <div class="card-body">
                             <h6 class="text-danger mb-3"><i class="link-icon" data-feather="award"></i> Yang Membuat Berita Acara</h6>
                             <div class="row">
                                 <div class="col-md-6">
                                     <div class="fw-semibold mb-2 text-secondary">1. Panitia Penyelenggara</div>
                                     <x-form.input label="Instansi/Unit" icon="briefcase" model="panitia1_instansi" placeholder="mis. UPT Pusat Penilaian Pegawai BKD Prov. Jatim" />
-                                    <x-form.input label="Nama" icon="user" model="admin_nama" placeholder="nama panitia" />
-                                    <x-form.input label="NIP" icon="hash" model="admin_nip" placeholder="NIP panitia" />
+                                    <x-form.select2 label="Pilih Pegawai" icon="users" model="admin_pegawai_id" placeholder="pilih pegawai panitia" :live="true">
+                                        @foreach ($options_pegawai as $id => $label)
+                                            <option value="{{ $id }}">{{ $label }}</option>
+                                        @endforeach
+                                    </x-form.select2>
+                                    <x-form.input label="Nama" icon="user" model="admin_nama" placeholder="nama panitia" :readonly="true" />
+                                    <x-form.input label="NIP" icon="hash" model="admin_nip" placeholder="NIP panitia" :readonly="true" />
                                 </div>
                                 <div class="col-md-6">
                                     <div class="fw-semibold mb-2 text-secondary">2. Panitia Instansi</div>
@@ -361,7 +366,7 @@
                     </div>
                     @else
                     {{-- ============ PANITIA TUSI ============ --}}
-                    <div class="card border-0 shadow-sm">
+                    <div class="card border-0 shadow-sm" wire:key="panitia-tusi">
                         <div class="card-body">
                             <h6 class="text-danger mb-3"><i class="link-icon" data-feather="award"></i> Yang Membuat Berita Acara</h6>
                             <div class="row">

@@ -215,6 +215,58 @@ class Index extends Component
         $this->fillPegawaiFields('tester', $value);
     }
 
+    protected function resolveRetribusiPanitiaPenyelenggara(): void
+    {
+        if ($this->mekanisme_penkom !== 'retribusi') {
+            return;
+        }
+
+        if (filled($this->admin_pegawai_id)) {
+            $pegawai = RefPegawai::find($this->admin_pegawai_id);
+            if ($pegawai) {
+                $this->applyPanitiaPenyelenggara($pegawai);
+
+                return;
+            }
+
+            $this->admin_pegawai_id = '';
+        }
+
+        $pegawai = $this->findPegawaiByNip($this->admin_nip);
+        if ($pegawai) {
+            $this->applyPanitiaPenyelenggara($pegawai);
+        }
+    }
+
+    protected function applyPanitiaPenyelenggara(RefPegawai $pegawai): void
+    {
+        $this->admin_pegawai_id = $pegawai->id;
+        $this->admin_nama = $pegawai->nama;
+        $this->admin_nip = $pegawai->nip;
+    }
+
+    protected function findPegawaiByNip($nip): ?RefPegawai
+    {
+        $nip = trim((string) $nip);
+        if ($nip === '') {
+            return null;
+        }
+
+        $pegawai = RefPegawai::query()->where('nip', $nip)->first();
+        if ($pegawai) {
+            return $pegawai;
+        }
+
+        $normalized = preg_replace('/\s+/', '', $nip) ?? '';
+        if ($normalized === '' || $normalized === $nip) {
+            return null;
+        }
+
+        return RefPegawai::query()
+            ->whereRaw("REPLACE(nip, ' ', '') = ?", [$normalized])
+            ->first();
+    }
+
     protected function fillPegawaiFields(string $role, $pegawaiId): void
     {
         if (blank($pegawaiId)) {
@@ -324,6 +376,7 @@ class Index extends Component
             $this->tester_nip = $data->tester_nip;
             $this->tester_pegawai_id = $data->tester_pegawai_id;
             $this->panitia2_instansi = $data->panitia2_instansi;
+            $this->resolveRetribusiPanitiaPenyelenggara();
             $this->isUpdate = true;
             $this->showModal = true;
             $this->resetValidation();
@@ -356,11 +409,26 @@ class Index extends Component
 
     public function save(): void
     {
+        $isRetribusi = $this->mekanisme_penkom === 'retribusi';
+
+        if ($isRetribusi) {
+            $this->tester_pegawai_id = null;
+        }
+
+        $this->admin_pegawai_id = $this->admin_pegawai_id ?: null;
+        $this->tester_pegawai_id = $this->tester_pegawai_id ?: null;
+
+        if (filled($this->admin_pegawai_id)) {
+            $this->fillPegawaiFields('admin', $this->admin_pegawai_id);
+        }
+
+        if (filled($this->tester_pegawai_id)) {
+            $this->fillPegawaiFields('tester', $this->tester_pegawai_id);
+        }
+
         $this->validate();
 
         try {
-            $isRetribusi = $this->mekanisme_penkom === 'retribusi';
-
             $payload = [
                 'event_id' => $this->event_id_modal,
                 'mekanisme_penkom' => $this->mekanisme_penkom,
@@ -388,11 +456,11 @@ class Index extends Component
                 'tanggal_penyerahan_laporan' => $this->tanggal_penyerahan_laporan,
                 'admin_nama' => $this->admin_nama,
                 'admin_nip' => $this->admin_nip,
-                'admin_pegawai_id' => $isRetribusi ? null : ($this->admin_pegawai_id ?: null),
+                'admin_pegawai_id' => $this->admin_pegawai_id,
                 'panitia1_instansi' => $this->panitia1_instansi,
                 'tester_nama' => $this->tester_nama,
                 'tester_nip' => $this->tester_nip,
-                'tester_pegawai_id' => $isRetribusi ? null : ($this->tester_pegawai_id ?: null),
+                'tester_pegawai_id' => $this->tester_pegawai_id,
                 'panitia2_instansi' => $this->panitia2_instansi,
             ];
 
