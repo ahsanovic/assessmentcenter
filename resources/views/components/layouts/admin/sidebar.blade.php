@@ -64,7 +64,6 @@
                 'routes' => [
                     ['name' => 'admin.tes-berlangsung', 'exclude' => $tesTypeSegments],
                     ['name' => 'admin.tes-selesai', 'exclude' => $tesTypeSegments],
-                    'admin.hasil-responden',
                     'admin.pelanggaran-tes',
                 ]
             ],
@@ -372,10 +371,6 @@
                                     class="nav-link {{ isActiveRoute('admin.tes-selesai', false, $tesTypeSegments) ? 'active' : '' }}">Hasil Tes</a>
                             </li>
                             <li class="nav-item">
-                            <a href="{{ route('admin.hasil-responden') }}" wire:navigate
-                                    class="nav-link {{ isActiveRoute('admin.hasil-responden', false) ? 'active' : '' }}">Hasil Responden</a>
-                            </li>
-                            <li class="nav-item">
                             <a href="{{ route('admin.pelanggaran-tes') }}" wire:navigate
                                     class="nav-link {{ isActiveRoute('admin.pelanggaran-tes', false) ? 'active' : '' }}">Pelanggaran Tes</a>
                             </li>
@@ -453,6 +448,14 @@
                             </li>
                         </ul>
                     </div>
+                </li>
+
+                <li class="nav-item nav-category">Umpan Balik</li>
+                <li class="nav-item">
+                    <a href="{{ route('admin.hasil-responden') }}" wire:navigate class="nav-link {{ isActiveRoute('admin.hasil-responden', false) ? 'active' : '' }}">
+                        <i class="link-icon" data-feather="message-square"></i>
+                        <span class="link-title">Hasil Responden</span>
+                    </a>
                 </li>
 
                 <li class="nav-item nav-category">Analisis Jawaban</li>
