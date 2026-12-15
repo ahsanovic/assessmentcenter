@@ -450,6 +450,14 @@
                     </div>
                 </li>
 
+                <li class="nav-item nav-category">Ekspor SIASN</li>
+                <li class="nav-item">
+                    <a href="{{ route('admin.ekspor-siasn') }}" wire:navigate class="nav-link {{ isActiveRoute('admin.ekspor-siasn') ? 'active' : '' }}">
+                        <i class="link-icon" data-feather="upload"></i>
+                        <span class="link-title">Ekspor SIASN</span>
+                    </a>
+                </li>
+
                 <li class="nav-item nav-category">Umpan Balik</li>
                 <li class="nav-item">
                     <a href="{{ route('admin.hasil-responden') }}" wire:navigate class="nav-link {{ isActiveRoute('admin.hasil-responden', false) ? 'active' : '' }}">

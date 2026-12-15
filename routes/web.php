@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DownloadAbsensiEventController;
 use App\Http\Controllers\DownloadBeritaAcaraController;
+use App\Http\Controllers\DownloadEksporSiasnController;
 use App\Http\Controllers\DownloadLaporanCakapDigitalController;
 use App\Http\Controllers\DownloadLaporanKompetensiTeknisController;
 use App\Http\Controllers\DownloadLaporanLiterasiDigitalController;
@@ -61,6 +62,11 @@ Route::prefix('bkdac')->group(function () {
         Route::get('dokumen/berita-acara/{id}/download', [DownloadBeritaAcaraController::class, 'download'])->name('admin.dokumen.berita-acara.download');
         Route::get('dokumen/absensi', \App\Livewire\Admin\Dokumen\Absensi\Index::class)->name('admin.dokumen.absensi');
         Route::get('dokumen/absensi/{id}/download', [DownloadAbsensiEventController::class, 'download'])->name('admin.dokumen.absensi.download');
+
+        Route::get('ekspor-siasn', \App\Livewire\Admin\EksporSiasn\Index::class)->name('admin.ekspor-siasn');
+        Route::get('ekspor-siasn/potensi/{idEvent}/excel', [DownloadEksporSiasnController::class, 'excelPotensi'])->whereNumber('idEvent')->name('admin.ekspor-siasn.excel-potensi');
+        Route::get('ekspor-siasn/pspk/{idEvent}/excel', [DownloadEksporSiasnController::class, 'excelPspk'])->whereNumber('idEvent')->name('admin.ekspor-siasn.excel-pspk');
+        Route::get('ekspor-siasn/pdf-zip', [DownloadEksporSiasnController::class, 'pdfZip'])->name('admin.ekspor-siasn.pdf-zip');
 
         // data tes berlangsung
         Route::get('potensi/tes-berlangsung', \App\Livewire\Admin\DataTes\TesPotensi\TesBerlangsung\Index::class)->name('admin.tes-berlangsung');
