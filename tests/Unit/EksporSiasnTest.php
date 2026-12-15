@@ -19,6 +19,7 @@ use App\Services\Siasn\SiasnPasanganService;
 use App\Services\Siasn\SiasnPdfZipService;
 use App\Services\Siasn\SiasnPesertaQuery;
 use App\Support\Siasn\AngkaKoma;
+use App\Support\Siasn\AngkaTitik;
 use App\Support\Siasn\KategoriPspkSiasn;
 use App\Support\Siasn\NamaTanpaGelar;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -48,13 +49,19 @@ class EksporSiasnTest extends TestCase
         $this->assertSame('BUDI SANTOSO', NamaTanpaGelar::dari($peserta));
     }
 
-    public function test_angka_koma_dinamis_tanpa_nol_dan_tanpa_persen(): void
+    public function test_angka_titik_untuk_rekap_excel_dinamis_tanpa_nol_dan_tanpa_persen(): void
+    {
+        $this->assertSame('85.5', AngkaTitik::dari(85.5));
+        $this->assertSame('85', AngkaTitik::dari(85));
+        $this->assertSame('82.55', AngkaTitik::dari('82.55%'));
+        $this->assertSame('90', AngkaTitik::dari(90.0));
+        $this->assertSame('1.5', AngkaTitik::dari(1.5));
+        $this->assertSame('', AngkaTitik::dari(null));
+    }
+
+    public function test_angka_koma_masih_memakai_koma(): void
     {
         $this->assertSame('85,5', AngkaKoma::dari(85.5));
-        $this->assertSame('85', AngkaKoma::dari(85));
-        $this->assertSame('82,55', AngkaKoma::dari('82.55%'));
-        $this->assertSame('90', AngkaKoma::dari(90.0));
-        $this->assertSame('', AngkaKoma::dari(null));
     }
 
     public function test_kode_kategori_pspk_untuk_siasn(): void
@@ -92,7 +99,7 @@ class EksporSiasnTest extends TestCase
             'Kesimpulan',
         ], $header);
         $this->assertSame('BUDI SANTOSO', $baris->first()['Nama Peserta']);
-        $this->assertSame('85,5', $baris->first()['JPM Potensi']);
+        $this->assertSame('85.5', $baris->first()['JPM Potensi']);
         $this->assertSame('4', $baris->first()['Intelektual']);
         $this->assertStringNotContainsString('%', $baris->first()['JPM Potensi']);
         $this->assertNotContains('Deskripsi Intelektual', $header);
@@ -126,7 +133,9 @@ class EksporSiasnTest extends TestCase
         $posisiJpm = array_search('JPM', $header, true);
 
         $this->assertSame('SITI AMINAH', $baris->first()['Nama Peserta']);
-        $this->assertSame('91,2', $baris->first()['JPM']);
+        $this->assertSame('91.2', $baris->first()['JPM']);
+        $this->assertSame('1.5', $baris->first()['Integritas']);
+        $this->assertSame('2', $baris->first()['Kerja Sama']);
         $this->assertSame(4, $baris->first()['kompetensi_ref_kategori_id']);
         $this->assertSame('Optimal', $baris->first()['Kategori']);
         $this->assertSame('kompetensi_ref_kategori_id', $header[$posisiJpm + 1]);

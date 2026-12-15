@@ -5,7 +5,7 @@ namespace App\Services\Siasn;
 use App\Models\Event;
 use App\Models\Peserta;
 use App\Models\RefAspekPspk;
-use App\Support\Siasn\AngkaKoma;
+use App\Support\Siasn\AngkaTitik;
 use App\Support\Siasn\KategoriPspkSiasn;
 use App\Support\Siasn\NamaTanpaGelar;
 use Carbon\Carbon;
@@ -69,7 +69,7 @@ class SiasnExcelService
                 'Interpersonal' => $this->capaian($peserta->hasilInterpersonal?->level_total),
                 'Kesadaran Diri' => $this->capaian($peserta->hasilKesadaranDiri?->level_total),
                 'Kecerdasan Emosional' => $this->capaian($peserta->hasilKecerdasanEmosi?->level_total),
-                'JPM Potensi' => AngkaKoma::dari($jpm),
+                'JPM Potensi' => AngkaTitik::dari($jpm),
                 'Kesimpulan' => (string) ($kesimpulan ?? ''),
             ];
         })->values();
@@ -94,12 +94,12 @@ class SiasnExcelService
 
             foreach ($aspek as $indeks => $item) {
                 $nilai = $nilaiCapaian[$indeks] ?? null;
-                $baris[$item->nama_aspek] = ($nilai === null || $nilai === '') ? '' : $nilai;
+                $baris[$item->nama_aspek] = ($nilai === null || $nilai === '') ? '' : AngkaTitik::dari($nilai);
             }
 
             $jpm = $peserta->hasilPspk?->jpm;
             $kategori = $peserta->hasilPspk?->kategori;
-            $baris['JPM'] = AngkaKoma::dari($jpm);
+            $baris['JPM'] = AngkaTitik::dari($jpm);
             $baris['kompetensi_ref_kategori_id'] = KategoriPspkSiasn::id($kategori, $jpm) ?? '';
             $baris['Kategori'] = (string) ($kategori ?? '');
             $baris['Tanggal Tes'] = $this->tanggal($peserta);
