@@ -15,10 +15,12 @@ use App\Models\RefAspekPspk;
 use App\Models\User;
 use App\Services\Pspk\PspkFinishUjianService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Tests\TestCase;
+use Ulid\Ulid;
 
 class PspkLv4RumusTest extends TestCase
 {
@@ -270,6 +272,187 @@ class PspkLv4RumusTest extends TestCase
             ->assertDontSee('Pakai rumus lama');
     }
 
+    public function test_rumus_awal_bisa_dihitung_ulang_ke_baru_dan_dikembalikan_berulang(): void
+    {
+        $admin = User::query()->firstOrFail();
+        Auth::guard('admin')->login($admin);
+
+        $aspek = RefAspekPspk::query()->orderBy('id')->get();
+        $skor = [];
+        $awal = [];
+        foreach ($aspek as $item) {
+            $skor[(string) $item->kode_aspek] = 12;
+            $awal[] = 3;
+        }
+
+        $event = $this->buatEvent(8);
+        $lain = $this->buatEvent(8);
+        $baris = $this->buatHasil($event, $skor, $awal, 'Jawaban-awal');
+        $barisLain = $this->buatHasil($lain, $skor, $awal, 'Jawaban-lain');
+        $hasil = $baris['hasil'];
+        $deskripsiAwal = ['int' => 'deskripsi awal'];
+        $saranAwal = ['int' => 'saran awal'];
+
+        HasilPspk::query()->whereKey($hasil->id)->update([
+            'jpm' => 75,
+            'kategori' => 'Kurang Optimal',
+            'deskripsi' => json_encode($deskripsiAwal),
+            'saran_pengembangan' => json_encode($saranAwal),
+            'created_at' => now()->subHour(),
+            'updated_at' => now()->subHour(),
+        ]);
+        HasilPspk::query()->whereKey($barisLain['hasil']->id)->update([
+            'jpm' => 75,
+            'created_at' => now()->subHour(),
+            'updated_at' => now()->subHour(),
+        ]);
+
+        $service = app(PspkFinishUjianService::class);
+        $this->assertSame(PspkFinishUjianService::STATUS_AWAL, $service->statusRumusEvent($event->id));
+        $this->assertFalse($service->punyaJejakPerubahan($event->id));
+
+        // 1. Hitung ulang event rumus awal ke rumus baru
+        $ubah = $service->hitungUlangEvent($event->id, PspkFinishUjianService::RUMUS_BARU);
+        $this->assertSame(['diproses' => 1, 'berubah' => 1, 'tetap' => 0, 'gagal' => 0], $ubah);
+        $this->assertSame(100.0, round((float) $hasil->fresh()->jpm, 2));
+        $this->assertSame(PspkFinishUjianService::STATUS_SAMA, $service->statusRumusEvent($event->id));
+        $this->assertTrue($service->punyaJejakPerubahan($event->id));
+
+        // 2. Kembalikan ke hasil awal (Gen 1)
+        $pulih = $service->kembalikanHasilAwal($event->id);
+        $this->assertSame(1, $pulih['berubah']);
+        $this->assertSame(0, $pulih['gagal']);
+        $this->assertSame(0, $pulih['lewati']);
+
+        $hasil = $hasil->fresh();
+        $this->assertSame($awal, array_map('intval', $hasil->nilai_capaian));
+        $this->assertSame(75.0, round((float) $hasil->jpm, 2));
+        $this->assertSame('Kurang Optimal', $hasil->kategori);
+        $this->assertSame('deskripsi awal', $hasil->deskripsi['int']);
+        $this->assertSame('saran awal', $hasil->saran_pengembangan['int']);
+        $this->assertSame($skor, $baris['ujian']->fresh()->skor_aspek);
+        $this->assertSame('Jawaban-awal', $baris['ujian']->fresh()->jawaban);
+        $this->assertSame(99, (int) $hasil->nilai_total);
+        $this->assertSame(PspkFinishUjianService::STATUS_AWAL, $service->statusRumusEvent($event->id));
+        $this->assertSame(75.0, round((float) $barisLain['hasil']->fresh()->jpm, 2));
+        $this->assertSame(
+            1,
+            ActivityLog::query()->where('modul', 'hasil-pspk')->where('model_id', $hasil->id)->where('action', 'restore')->count()
+        );
+
+        // 3. Klik kembalikan kedua kali tetap idempoten
+        $lagi = $service->kembalikanHasilAwal($event->id);
+        $this->assertSame(0, $lagi['berubah']);
+        $this->assertSame(1, $lagi['tetap']);
+        $this->assertSame($awal, array_map('intval', $hasil->fresh()->nilai_capaian));
+
+        // 4. Hitung ulang ke rumus baru lagi lalu kembalikan ke awal lagi
+        $ubahKedua = $service->hitungUlangEvent($event->id, PspkFinishUjianService::RUMUS_BARU);
+        $this->assertSame(1, $ubahKedua['berubah']);
+        $this->assertSame(100.0, round((float) $hasil->fresh()->jpm, 2));
+
+        $pulihKedua = $service->kembalikanHasilAwal($event->id);
+        $this->assertSame(1, $pulihKedua['berubah']);
+        $this->assertSame(0, $pulihKedua['gagal']);
+        $this->assertSame(75.0, round((float) $hasil->fresh()->jpm, 2));
+        $this->assertSame($awal, array_map('intval', $hasil->fresh()->nilai_capaian));
+        $this->assertSame(PspkFinishUjianService::STATUS_AWAL, $service->statusRumusEvent($event->id));
+    }
+
+    public function test_pengembalian_melewati_hasil_yang_ditulis_ulang_setelah_log(): void
+    {
+        $admin = User::query()->firstOrFail();
+        Auth::guard('admin')->login($admin);
+
+        $aspek = RefAspekPspk::query()->orderBy('id')->pluck('kode_aspek');
+        $skor = [];
+        $awal = [];
+        foreach ($aspek as $kode) {
+            $skor[(string) $kode] = 12;
+            $awal[] = 3;
+        }
+
+        $event = $this->buatEvent(8);
+        $baris = $this->buatHasil($event, $skor, $awal, 'Jawaban-ulang');
+        $hasil = $baris['hasil'];
+        $sebelum = [
+            'nilai_capaian' => $awal,
+            'jpm' => 75,
+            'kategori' => 'Kurang Optimal',
+            'deskripsi' => ['int' => 'awal'],
+            'saran_pengembangan' => ['int' => 'awal'],
+        ];
+        HasilPspk::query()->whereKey($hasil->id)->update([
+            'created_at' => now()->subHour(),
+            'updated_at' => now()->subHour(),
+        ]);
+        $this->catatJejak($hasil, $sebelum, ['jpm' => 100], now()->subMinutes(10));
+        HasilPspk::query()->whereKey($hasil->id)->update([
+            'jpm' => 55,
+            'kategori' => 'Kurang Optimal',
+            'updated_at' => now(),
+        ]);
+
+        $ringkas = app(PspkFinishUjianService::class)->kembalikanHasilAwal($event->id);
+
+        $this->assertSame(0, $ringkas['berubah']);
+        $this->assertSame(1, $ringkas['lewati']);
+        $this->assertSame(55.0, round((float) $hasil->fresh()->jpm, 2));
+        $this->assertSame($awal, array_map('intval', $hasil->fresh()->nilai_capaian));
+    }
+
+    public function test_status_campuran_terdeteksi_saat_gen_satu_bercampur_dengan_gen_dua_tiga(): void
+    {
+        $aspek = RefAspekPspk::query()->orderBy('id')->pluck('kode_aspek');
+        $skor = [];
+        $capaianAwal = [];
+        $capaianBaru = [];
+        foreach ($aspek as $kode) {
+            $skor[(string) $kode] = 12;
+            $capaianAwal[] = 3;
+            $capaianBaru[] = 4;
+        }
+
+        $event = $this->buatEvent(8);
+        $this->buatHasil($event, $skor, $capaianAwal, 'Gen1');
+        $this->buatHasil($event, $skor, $capaianBaru, 'Gen23');
+
+        $this->assertSame(
+            PspkFinishUjianService::STATUS_CAMPURAN,
+            app(PspkFinishUjianService::class)->statusRumusEvent($event->id)
+        );
+    }
+
+    public function test_halaman_rumus_awal_bisa_hitung_ulang_dan_kembalikan_ke_awal(): void
+    {
+        $admin = User::query()->firstOrFail();
+        Auth::guard('admin')->login($admin);
+
+        $aspek = RefAspekPspk::query()->orderBy('id')->pluck('kode_aspek');
+        $skor = [];
+        $awal = [];
+        foreach ($aspek as $kode) {
+            $skor[(string) $kode] = 12;
+            $awal[] = 3;
+        }
+        $event = $this->buatEvent(8);
+        $this->buatHasil($event, $skor, $awal, 'A');
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(ShowPeserta::class, ['idEvent' => $event->id])
+            ->assertSee('Rumus awal (6–9 / 10–14 / 15–18)')
+            ->assertSee('Pakai rumus baru')
+            ->assertSee('Pakai rumus lama')
+            ->assertDontSee('Kembalikan ke hasil awal')
+            ->call('pakaiRumusConfirmation', 'baru')
+            ->call('pakaiRumusPspk')
+            ->assertSee('Angka kedua rumus sama')
+            ->assertSee('Kembalikan ke hasil awal')
+            ->call('kembalikanHasilConfirmation')
+            ->call('kembalikanHasilPspk')
+            ->assertSee('Rumus awal (6–9 / 10–14 / 15–18)');
+    }
+
     /**
      * @param  array<string, int>  $skor
      * @param  array<int, int>  $capaian
@@ -301,6 +484,29 @@ class PspkLv4RumusTest extends TestCase
         ]);
 
         return ['ujian' => $ujian, 'hasil' => $hasil];
+    }
+
+    /**
+     * @param  array<string, mixed>  $sebelum
+     * @param  array<string, mixed>  $sesudah
+     */
+    private function catatJejak(HasilPspk $hasil, array $sebelum, array $sesudah, Carbon $saat): void
+    {
+        $log = new ActivityLog([
+            'id' => (string) Ulid::generate(true),
+            'user_id' => User::query()->firstOrFail()->id,
+            'modul' => 'hasil-pspk',
+            'action' => 'update',
+            'model_id' => $hasil->id,
+            'old_data' => json_encode($sebelum),
+            'new_data' => json_encode($sesudah),
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'uji',
+        ]);
+        $log->timestamps = false;
+        $log->created_at = $saat;
+        $log->updated_at = $saat;
+        $log->save();
     }
 
     private function buatEvent(int $metode): Event

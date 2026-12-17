@@ -45,6 +45,14 @@
                     <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-3">
                         @if ((int) $event->metode_tes_id === 8)
                             <span class="badge border text-dark me-auto">{{ $labelRumus }}</span>
+                            @if ($bolehKembalikan)
+                                <button type="button" class="btn btn-sm btn-icon-text btn-warning text-dark" wire:click="kembalikanHasilConfirmation" wire:loading.attr="disabled" wire:target="kembalikanHasilPspk">
+                                    <span wire:ignore>
+                                        <i class="btn-icon-prepend" data-feather="corner-up-left"></i>
+                                    </span>
+                                    Kembalikan ke hasil awal
+                                </button>
+                            @endif
                             <button type="button" class="btn btn-sm btn-icon-text btn-primary" wire:click="pakaiRumusConfirmation('baru')" wire:loading.attr="disabled" wire:target="pakaiRumusPspk">
                                 <span wire:ignore>
                                     <i class="btn-icon-prepend" data-feather="repeat"></i>
@@ -180,6 +188,22 @@
 </div>
 @push('js')
     <script>
+        window.addEventListener('kembalikan-hasil-pspk-confirmation', () => {
+            Swal.fire({
+                title: 'Kembalikan ke hasil awal?',
+                html: 'Hasil peserta <b>selesai</b> pada event ini dikembalikan ke salinan sebelum tombol rumus dipakai. Jawaban dan skor aspek tidak diubah.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ffc107',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Ya, kembalikan',
+                cancelButtonText: 'Batal'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Livewire.dispatch('kembalikanHasilPspk');
+                }
+            });
+        });
         window.addEventListener('pakai-rumus-pspk-confirmation', (event) => {
             const detail = event.detail || {};
             const rumus = detail.rumus || (Array.isArray(detail) ? detail[0] : '');

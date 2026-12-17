@@ -21,9 +21,13 @@ class PspkFinishUjianService
 
     public const RUMUS_BARU = 'baru';
 
+    public const RUMUS_AWAL = 'awal';
+
     public const STATUS_LAMA = 'lama';
 
     public const STATUS_BARU = 'baru';
+
+    public const STATUS_AWAL = 'awal';
 
     public const STATUS_SAMA = 'sama';
 
@@ -413,6 +417,7 @@ class PspkFinishUjianService
         return match ($rumus) {
             self::RUMUS_BARU => self::rentangLv4Baru($nilai),
             self::RUMUS_LAMA => self::rentangLv4Lama($nilai),
+            self::RUMUS_AWAL => self::rentangLv4Awal($nilai),
             default => throw new \InvalidArgumentException('Rumus PSPK level 4 tidak dikenali.'),
         };
     }
@@ -437,11 +442,22 @@ class PspkFinishUjianService
         };
     }
 
+    private static function rentangLv4Awal(mixed $nilai): int
+    {
+        return match (true) {
+            $nilai >= 6 && $nilai <= 9 => 2,
+            $nilai >= 10 && $nilai <= 14 => 3,
+            $nilai >= 15 && $nilai <= 18 => 4,
+            default => 0,
+        };
+    }
+
     public static function labelStatusRumus(string $status): string
     {
         return match ($status) {
             self::STATUS_LAMA => 'Rumus lama (0–4 / 5–9 / 10–18)',
             self::STATUS_BARU => 'Rumus baru (0–3 / 4–8 / 9–18)',
+            self::STATUS_AWAL => 'Rumus awal (6–9 / 10–14 / 15–18)',
             self::STATUS_SAMA => 'Angka kedua rumus sama',
             self::STATUS_CAMPURAN => 'Rumus campuran',
             default => 'Belum ada hasil selesai',
@@ -515,6 +531,85 @@ class PspkFinishUjianService
         return $ringkas;
     }
 
+    /**
+     * @return array{diproses: int, berubah: int, tetap: int, gagal: int, tanpa_jejak: int, lewati: int}
+     */
+    public function kembalikanHasilAwal(int $eventId): array
+    {
+        $event = Event::query()->find($eventId);
+        if (! $event || (int) $event->metode_tes_id !== 8) {
+            throw new \RuntimeException('Pengembalian hasil hanya untuk event PSPK level 4.');
+        }
+
+        $userId = $this->idAdmin();
+        $baris = $this->barisSelesai($eventId);
+        $jejak = $this->jejakUpdate($baris->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $ringkas = ['diproses' => 0, 'berubah' => 0, 'tetap' => 0, 'gagal' => 0, 'tanpa_jejak' => 0, 'lewati' => 0];
+
+        foreach ($baris as $hasil) {
+            $ringkas['diproses']++;
+
+            try {
+                $grup = $jejak->get((int) $hasil->id);
+                $logAwal = $grup ? $this->logSetelahSelesai($hasil, $grup['semua']) : null;
+                if (! $logAwal) {
+                    $ringkas['tanpa_jejak']++;
+
+                    continue;
+                }
+
+                $snapshot = $this->snapshotHasil($logAwal->old_data);
+                if ($snapshot === null) {
+                    throw new \RuntimeException('Salinan hasil tidak lengkap.');
+                }
+
+                if (! $this->hasilBerbeda($hasil, $snapshot)) {
+                    $ringkas['tetap']++;
+
+                    continue;
+                }
+
+                $logTerakhir = $grup['terakhir'];
+                if ($this->hasilDitulisUlangTanpaJejak($hasil, $logTerakhir)) {
+                    $ringkas['lewati']++;
+
+                    continue;
+                }
+
+                DB::transaction(function () use ($hasil, $snapshot, $userId) {
+                    $terkunci = HasilPspk::query()->whereKey($hasil->id)->lockForUpdate()->first();
+                    if (! $terkunci || (int) $terkunci->event_id !== (int) $hasil->event_id) {
+                        throw new \RuntimeException('Hasil PSPK tidak ditemukan.');
+                    }
+
+                    $sebelum = $terkunci->only(self::kolomHasilRumus());
+                    $terkunci->fill($snapshot)->save();
+                    $this->catatPerubahan($terkunci, $sebelum, $userId, 'restore');
+                });
+
+                $ringkas['berubah']++;
+            } catch (\Throwable $th) {
+                $ringkas['gagal']++;
+            }
+        }
+
+        return $ringkas;
+    }
+
+    public function punyaJejakPerubahan(int $eventId): bool
+    {
+        $ids = $this->idHasilSelesai($eventId);
+        if ($ids === []) {
+            return false;
+        }
+
+        return ActivityLog::query()
+            ->where('modul', 'hasil-pspk')
+            ->where('action', 'update')
+            ->whereIn('model_id', $ids)
+            ->exists();
+    }
+
     public function statusRumusEvent(int $eventId): string
     {
         $baris = HasilPspk::query()
@@ -531,44 +626,48 @@ class PspkFinishUjianService
             return self::STATUS_KOSONG;
         }
 
-        $adaHanyaLama = false;
-        $adaHanyaBaru = false;
-        $adaTidakCocok = false;
+        $semuaCocokLama = true;
+        $semuaCocokBaru = true;
+        $semuaCocokAwal = true;
 
         foreach ($baris as $hasil) {
             $skor = $hasil->ujian?->skor_aspek;
             if (! is_array($skor)) {
-                $adaTidakCocok = true;
+                $semuaCocokLama = false;
+                $semuaCocokBaru = false;
+                $semuaCocokAwal = false;
 
-                continue;
+                break;
             }
 
             $tersimpan = array_values((array) ($hasil->nilai_capaian ?? []));
-            $cocokLama = $this->capaianSama($tersimpan, $this->levelCapaian($skor, 8, self::RUMUS_LAMA));
-            $cocokBaru = $this->capaianSama($tersimpan, $this->levelCapaian($skor, 8, self::RUMUS_BARU));
+            $semuaCocokLama = $semuaCocokLama && $this->capaianSama($tersimpan, $this->levelCapaian($skor, 8, self::RUMUS_LAMA));
+            $semuaCocokBaru = $semuaCocokBaru && $this->capaianSama($tersimpan, $this->levelCapaian($skor, 8, self::RUMUS_BARU));
+            $semuaCocokAwal = $semuaCocokAwal && $this->capaianSama($tersimpan, $this->levelCapaian($skor, 8, self::RUMUS_AWAL));
 
-            if ($cocokLama && ! $cocokBaru) {
-                $adaHanyaLama = true;
-            } elseif ($cocokBaru && ! $cocokLama) {
-                $adaHanyaBaru = true;
-            } elseif (! $cocokLama && ! $cocokBaru) {
-                $adaTidakCocok = true;
+            if (! $semuaCocokLama && ! $semuaCocokBaru && ! $semuaCocokAwal) {
+                break;
             }
         }
 
-        if ($adaTidakCocok || ($adaHanyaLama && $adaHanyaBaru)) {
+        $jumlahCocok = (int) $semuaCocokLama + (int) $semuaCocokBaru + (int) $semuaCocokAwal;
+        if ($jumlahCocok === 0) {
             return self::STATUS_CAMPURAN;
         }
 
-        if ($adaHanyaBaru) {
+        if ($jumlahCocok > 1) {
+            return self::STATUS_SAMA;
+        }
+
+        if ($semuaCocokBaru) {
             return self::STATUS_BARU;
         }
 
-        if ($adaHanyaLama) {
+        if ($semuaCocokLama) {
             return self::STATUS_LAMA;
         }
 
-        return self::STATUS_SAMA;
+        return self::STATUS_AWAL;
     }
 
     /**
@@ -599,9 +698,11 @@ class PspkFinishUjianService
             if ($metodeTesId === 7) {
                 $levels[] = $this->getLevelPerAspekLv3($val);
             } else {
-                $levels[] = $rumusLv4 === self::RUMUS_LAMA
-                    ? self::levelLv4($val, self::RUMUS_LAMA)
-                    : $this->getLevelPerAspekLv4($val);
+                $levels[] = match ($rumusLv4) {
+                    self::RUMUS_LAMA => self::levelLv4($val, self::RUMUS_LAMA),
+                    self::RUMUS_AWAL => self::levelLv4($val, self::RUMUS_AWAL),
+                    default => $this->getLevelPerAspekLv4($val),
+                };
             }
         }
 
@@ -639,6 +740,137 @@ class PspkFinishUjianService
     }
 
     /**
+     * @return array<int, int>
+     */
+    private function idHasilSelesai(int $eventId): array
+    {
+        return HasilPspk::query()
+            ->where('event_id', $eventId)
+            ->whereHas('ujian', function ($query) use ($eventId) {
+                $query->where('event_id', $eventId)
+                    ->where('is_finished', 'true');
+            })
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * @param  array<int, int>  $hasilIds
+     * @return Collection<int, array{terakhir: ActivityLog, semua: array<int, ActivityLog>}>
+     */
+    private function jejakUpdate(array $hasilIds): Collection
+    {
+        if ($hasilIds === []) {
+            return collect();
+        }
+
+        $logs = ActivityLog::query()
+            ->where('modul', 'hasil-pspk')
+            ->whereIn('action', ['update', 'restore'])
+            ->whereIn('model_id', $hasilIds)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['id', 'model_id', 'action', 'old_data', 'created_at']);
+
+        $grup = [];
+        foreach ($logs as $log) {
+            $id = (int) $log->model_id;
+            if (! isset($grup[$id])) {
+                $grup[$id] = ['terakhir' => $log, 'semua' => []];
+            }
+            $grup[$id]['terakhir'] = $log;
+            if ($log->action === 'update') {
+                $grup[$id]['semua'][] = $log;
+            }
+        }
+
+        return collect($grup);
+    }
+
+    /**
+     * @param  array<int, ActivityLog>  $logs
+     */
+    private function logSetelahSelesai(HasilPspk $hasil, array $logs): ?ActivityLog
+    {
+        $batas = $hasil->created_at?->copy()->subSeconds(2);
+        foreach ($logs as $log) {
+            if ($batas && $log->created_at && $log->created_at->lt($batas)) {
+                continue;
+            }
+
+            return $log;
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{nilai_capaian: mixed, jpm: mixed, kategori: mixed, deskripsi: mixed, saran_pengembangan: mixed}|null
+     */
+    private function snapshotHasil(mixed $oldData): ?array
+    {
+        if (is_string($oldData)) {
+            $oldData = json_decode($oldData, true);
+        }
+        if (! is_array($oldData)) {
+            return null;
+        }
+
+        foreach (self::kolomHasilRumus() as $kunci) {
+            if (! array_key_exists($kunci, $oldData)) {
+                return null;
+            }
+        }
+
+        return [
+            'nilai_capaian' => $oldData['nilai_capaian'] ?? [],
+            'jpm' => $oldData['jpm'],
+            'kategori' => $oldData['kategori'],
+            'deskripsi' => $this->sebagaiDaftar($oldData['deskripsi']),
+            'saran_pengembangan' => $this->sebagaiDaftar($oldData['saran_pengembangan']),
+        ];
+    }
+
+    private function sebagaiDaftar(mixed $data): ?array
+    {
+        if ($data === null || $data === '') {
+            return null;
+        }
+        if (is_string($data)) {
+            $decoded = json_decode($data, true);
+
+            return is_array($decoded) ? $decoded : null;
+        }
+
+        return is_array($data) ? $data : null;
+    }
+
+    private function hasilDitulisUlangTanpaJejak(HasilPspk $hasil, ActivityLog $logTerakhir): bool
+    {
+        if (! $hasil->updated_at || ! $logTerakhir->created_at) {
+            return false;
+        }
+
+        return $hasil->updated_at->gt($logTerakhir->created_at->copy()->addSeconds(5));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function kolomHasilRumus(): array
+    {
+        return [
+            'nilai_capaian',
+            'jpm',
+            'kategori',
+            'deskripsi',
+            'saran_pengembangan',
+        ];
+    }
+
+    /**
      * @param  array<int, int|float|string|null>  $tersimpan
      * @param  array<int, int>  $hitung
      */
@@ -664,7 +896,8 @@ class PspkFinishUjianService
     private function hasilBerbeda(HasilPspk $hasil, array $susunan): bool
     {
         $tersimpan = array_values((array) ($hasil->nilai_capaian ?? []));
-        if (! $this->capaianSama($tersimpan, $susunan['nilai_capaian'])) {
+        $hitungan = array_values((array) ($susunan['nilai_capaian'] ?? []));
+        if (! $this->capaianSama($tersimpan, $hitungan)) {
             return true;
         }
 
@@ -677,11 +910,11 @@ class PspkFinishUjianService
             return true;
         }
 
-        if (! $this->teksSama($hasil->deskripsi, $susunan['deskripsi'])) {
+        if (! $this->teksSama($hasil->deskripsi, $this->sebagaiDaftar($susunan['deskripsi'] ?? null))) {
             return true;
         }
 
-        return ! $this->teksSama($hasil->saran_pengembangan, $susunan['saran_pengembangan']);
+        return ! $this->teksSama($hasil->saran_pengembangan, $this->sebagaiDaftar($susunan['saran_pengembangan'] ?? null));
     }
 
     /**
@@ -716,22 +949,16 @@ class PspkFinishUjianService
     /**
      * @param  array<string, mixed>  $sebelum
      */
-    private function catatPerubahan(HasilPspk $hasil, array $sebelum, int $userId): void
+    private function catatPerubahan(HasilPspk $hasil, array $sebelum, int $userId, string $action = 'update'): void
     {
         ActivityLog::create([
             'id' => (string) Ulid::generate(true),
             'user_id' => $userId,
             'modul' => 'hasil-pspk',
-            'action' => 'update',
+            'action' => $action,
             'model_id' => $hasil->id,
             'old_data' => json_encode($sebelum),
-            'new_data' => json_encode($hasil->only([
-                'nilai_capaian',
-                'jpm',
-                'kategori',
-                'deskripsi',
-                'saran_pengembangan',
-            ])),
+            'new_data' => json_encode($hasil->only(self::kolomHasilRumus())),
             'ip_address' => substr((string) request()->ip(), 0, 20),
             'user_agent' => substr((string) request()->header('User-Agent'), 0, 255),
         ]);

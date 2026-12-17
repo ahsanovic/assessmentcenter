@@ -34,6 +34,16 @@ class PspkLv4LevelTest extends TestCase
         $this->assertSame(2, PspkFinishUjianService::levelLv4(4, PspkFinishUjianService::RUMUS_LAMA));
         $this->assertSame(4, PspkFinishUjianService::levelLv4(9, PspkFinishUjianService::RUMUS_BARU));
         $this->assertSame(3, PspkFinishUjianService::levelLv4(9, PspkFinishUjianService::RUMUS_LAMA));
+
+        $harapanAwal = [
+            0 => 0, 1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0,
+            6 => 2, 7 => 2, 8 => 2, 9 => 2,
+            10 => 3, 11 => 3, 12 => 3, 13 => 3, 14 => 3,
+            15 => 4, 16 => 4, 17 => 4, 18 => 4,
+        ];
+        foreach ($harapanAwal as $skor => $level) {
+            $this->assertSame($level, PspkFinishUjianService::levelLv4($skor, PspkFinishUjianService::RUMUS_AWAL), 'awal '.$skor);
+        }
     }
 
     public function test_rumus_yang_tidak_dikenali_ditolak(): void

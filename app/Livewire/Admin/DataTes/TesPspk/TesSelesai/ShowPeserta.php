@@ -86,16 +86,19 @@ class ShowPeserta extends Component
             ->ringkasanPspk($this->event, $this->search, $this->tanggal_tes);
 
         $labelRumus = null;
+        $bolehKembalikan = false;
         if ((int) $this->event->metode_tes_id === 8) {
-            $statusRumus = app(PspkFinishUjianService::class)
-                ->statusRumusEvent((int) $this->id_event);
+            $service = app(PspkFinishUjianService::class);
+            $statusRumus = $service->statusRumusEvent((int) $this->id_event);
             $labelRumus = PspkFinishUjianService::labelStatusRumus($statusRumus);
+            $bolehKembalikan = $service->punyaJejakPerubahan((int) $this->id_event);
         }
 
         return view('livewire.admin.data-tes.tes-pspk.tes-selesai.show-peserta', [
             'data' => $data,
             'ringkasanSkor' => $ringkasanSkor,
             'labelRumus' => $labelRumus,
+            'bolehKembalikan' => $bolehKembalikan,
         ]);
     }
 
@@ -157,6 +160,73 @@ class ShowPeserta extends Component
             $this->dispatch('toast', ['type' => 'error', 'message' => 'Gagal menghitung ulang hasil PSPK']);
         } finally {
             $this->rumus_dipilih = '';
+        }
+    }
+
+    public function kembalikanHasilConfirmation(): void
+    {
+        if ((int) $this->event->metode_tes_id !== 8) {
+            $this->dispatch('toast', ['type' => 'error', 'message' => 'Pengembalian hasil hanya untuk PSPK level 4.']);
+
+            return;
+        }
+
+        $this->dispatch('kembalikan-hasil-pspk-confirmation');
+    }
+
+    #[On('kembalikanHasilPspk')]
+    public function kembalikanHasilPspk(): void
+    {
+        if ((int) $this->event->metode_tes_id !== 8) {
+            $this->dispatch('toast', ['type' => 'error', 'message' => 'Pengembalian hasil hanya untuk PSPK level 4.']);
+
+            return;
+        }
+
+        try {
+            $ringkas = app(PspkFinishUjianService::class)->kembalikanHasilAwal((int) $this->id_event);
+
+            if ($ringkas['diproses'] === 0) {
+                $this->dispatch('toast', ['type' => 'info', 'message' => 'Tidak ada hasil selesai pada event ini']);
+
+                return;
+            }
+
+            if ($ringkas['gagal'] > 0) {
+                $this->dispatch('toast', [
+                    'type' => 'error',
+                    'message' => $ringkas['berubah'].' peserta dikembalikan, '.$ringkas['tetap'].' sudah sesuai, '.$ringkas['gagal'].' gagal',
+                ]);
+
+                return;
+            }
+
+            if ($ringkas['berubah'] === 0 && $ringkas['lewati'] > 0 && $ringkas['tetap'] === 0) {
+                $this->dispatch('toast', ['type' => 'info', 'message' => 'Hasil ujian lebih baru daripada salinan, tidak dikembalikan']);
+
+                return;
+            }
+
+            if ($ringkas['berubah'] === 0 && $ringkas['tanpa_jejak'] === $ringkas['diproses']) {
+                $this->dispatch('toast', ['type' => 'info', 'message' => 'Tidak ada salinan hasil sebelum diubah']);
+
+                return;
+            }
+
+            if ($ringkas['berubah'] === 0) {
+                $this->dispatch('toast', ['type' => 'info', 'message' => 'Hasil sudah sama dengan kondisi sebelum diubah']);
+
+                return;
+            }
+
+            $this->dispatch('toast', [
+                'type' => 'success',
+                'message' => $ringkas['berubah'].' peserta dikembalikan ke hasil sebelum diubah',
+            ]);
+        } catch (\RuntimeException $e) {
+            $this->dispatch('toast', ['type' => 'error', 'message' => $e->getMessage()]);
+        } catch (\Throwable $th) {
+            $this->dispatch('toast', ['type' => 'error', 'message' => 'Gagal mengembalikan hasil PSPK']);
         }
     }
 
