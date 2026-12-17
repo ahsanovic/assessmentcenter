@@ -2,16 +2,44 @@
 
 namespace App\Services\Pspk;
 
+use App\Models\ActivityLog;
+use App\Models\Event;
 use App\Models\Pspk\HasilPspk;
 use App\Models\Pspk\RefDescPspk;
 use App\Models\Pspk\RefSaranPengembangan;
 use App\Models\Pspk\SoalPspk;
 use App\Models\Pspk\UjianPspk;
 use App\Models\RefAspekPspk;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Ulid\Ulid;
 
 class PspkFinishUjianService
 {
+    public const RUMUS_LAMA = 'lama';
+
+    public const RUMUS_BARU = 'baru';
+
+    public const STATUS_LAMA = 'lama';
+
+    public const STATUS_BARU = 'baru';
+
+    public const STATUS_SAMA = 'sama';
+
+    public const STATUS_CAMPURAN = 'campuran';
+
+    public const STATUS_KOSONG = 'kosong';
+
+    /** @var array<string, int> */
+    private array $memoAspekId = [];
+
+    /** @var array<int, RefDescPspk> */
+    private array $memoDeskripsiLv3 = [];
+
+    /** @var array<int, RefSaranPengembangan> */
+    private array $memoSaran = [];
+
     public function isFinished(UjianPspk $ujian): bool
     {
         return $ujian->is_finished === true || $ujian->is_finished === 'true';
@@ -165,19 +193,12 @@ class PspkFinishUjianService
             $deskripsi = $this->buildDeskripsiLv2($skorAspek, $totalNilai);
             $saranPengembangan = $this->buildSaranLv2($skorAspek, $totalNilai);
         } elseif (in_array($metodeTesId, [7, 8], true)) {
-            $totalNilai = [];
-            foreach ($skorAspek as $val) {
-                if ($metodeTesId === 7) {
-                    $totalNilai[] = $this->getLevelPerAspekLv3($val);
-                } else {
-                    $totalNilai[] = $this->getLevelPerAspekLv4($val);
-                }
-            }
-
-            $jpm = $this->countJpmLv34(array_sum($totalNilai), $metodeTesId);
-            $kategori = $this->getKategori($jpm);
-            $deskripsi = $this->buildDeskripsiLv34($skorAspek, $totalNilai);
-            $saranPengembangan = $this->buildSaranLv34($skorAspek, $totalNilai, $metodeTesId);
+            $susunan = $this->susunLv34($skorAspek, $metodeTesId);
+            $totalNilai = $susunan['nilai_capaian'];
+            $jpm = $susunan['jpm'];
+            $kategori = $susunan['kategori'];
+            $deskripsi = $susunan['deskripsi'];
+            $saranPengembangan = $susunan['saran_pengembangan'];
         } else {
             throw new \RuntimeException('Metode tes PSPK tidak dikenali.');
         }
@@ -297,9 +318,7 @@ class PspkFinishUjianService
         $deskripsi = [];
         foreach ($totalNilai as $key => $val) {
             $kodeAspek = array_keys($skorAspek)[$key];
-            $desc = RefDescPspk::where('level_pspk', 3)
-                ->where('aspek_id', RefAspekPspk::where('kode_aspek', $kodeAspek)->first()->id)
-                ->first();
+            $desc = $this->deskripsiLv3($this->aspekId($kodeAspek));
 
             if ($val == 2) {
                 $deskripsi[$kodeAspek] = $desc->deskripsi_min;
@@ -319,10 +338,10 @@ class PspkFinishUjianService
     private function buildSaranLv34(array $skorAspek, array $totalNilai, int $metodeTesId): array
     {
         $saranPengembangan = [];
+        $saran = $this->saranLevel($metodeTesId === 7 ? 3 : 4);
+
         foreach ($totalNilai as $key => $val) {
             $kodeAspek = array_keys($skorAspek)[$key];
-            $saran = RefSaranPengembangan::where('level_pspk_id', $metodeTesId === 7 ? 3 : 4)
-                ->first();
 
             if ($metodeTesId === 7) {
                 if ($val == 3 || $val == 4) {
@@ -380,7 +399,35 @@ class PspkFinishUjianService
         };
     }
 
+    /**
+     * Ujian yang baru selesai memakai range ini.
+     * Range lama tetap tersedia lewat hitungUlangEvent().
+     */
     private function getLevelPerAspekLv4($nilai): int
+    {
+        return self::levelLv4($nilai, self::RUMUS_BARU);
+    }
+
+    public static function levelLv4(mixed $nilai, string $rumus): int
+    {
+        return match ($rumus) {
+            self::RUMUS_BARU => self::rentangLv4Baru($nilai),
+            self::RUMUS_LAMA => self::rentangLv4Lama($nilai),
+            default => throw new \InvalidArgumentException('Rumus PSPK level 4 tidak dikenali.'),
+        };
+    }
+
+    private static function rentangLv4Baru(mixed $nilai): int
+    {
+        return match (true) {
+            $nilai >= 0 && $nilai <= 3 => 2,
+            $nilai >= 4 && $nilai <= 8 => 3,
+            $nilai >= 9 && $nilai <= 18 => 4,
+            default => 0,
+        };
+    }
+
+    private static function rentangLv4Lama(mixed $nilai): int
     {
         return match (true) {
             $nilai >= 0 && $nilai <= 4 => 2,
@@ -388,6 +435,351 @@ class PspkFinishUjianService
             $nilai >= 10 && $nilai <= 18 => 4,
             default => 0,
         };
+    }
+
+    public static function labelStatusRumus(string $status): string
+    {
+        return match ($status) {
+            self::STATUS_LAMA => 'Rumus lama (0–4 / 5–9 / 10–18)',
+            self::STATUS_BARU => 'Rumus baru (0–3 / 4–8 / 9–18)',
+            self::STATUS_SAMA => 'Angka kedua rumus sama',
+            self::STATUS_CAMPURAN => 'Rumus campuran',
+            default => 'Belum ada hasil selesai',
+        };
+    }
+
+    /**
+     * @return array{diproses: int, berubah: int, tetap: int, gagal: int}
+     */
+    public function hitungUlangEvent(int $eventId, string $rumus): array
+    {
+        if (! in_array($rumus, [self::RUMUS_LAMA, self::RUMUS_BARU], true)) {
+            throw new \RuntimeException('Rumus PSPK level 4 tidak dikenali.');
+        }
+
+        $event = Event::query()->find($eventId);
+        if (! $event || (int) $event->metode_tes_id !== 8) {
+            throw new \RuntimeException('Kalkulasi ulang rumus hanya untuk event PSPK level 4.');
+        }
+
+        $userId = $this->idAdmin();
+        $ringkas = ['diproses' => 0, 'berubah' => 0, 'tetap' => 0, 'gagal' => 0];
+
+        foreach ($this->barisSelesai($eventId) as $hasil) {
+            $ringkas['diproses']++;
+
+            try {
+                $skor = $hasil->ujian?->skor_aspek;
+                if (! is_array($skor)) {
+                    throw new \RuntimeException('Skor aspek tidak ditemukan.');
+                }
+
+                $susunan = $this->susunLv34($skor, 8, $rumus);
+                if (! $this->hasilBerbeda($hasil, $susunan)) {
+                    $ringkas['tetap']++;
+
+                    continue;
+                }
+
+                DB::transaction(function () use ($hasil, $susunan, $userId) {
+                    $terkunci = HasilPspk::query()->whereKey($hasil->id)->lockForUpdate()->first();
+                    if (! $terkunci || (int) $terkunci->event_id !== (int) $hasil->event_id) {
+                        throw new \RuntimeException('Hasil PSPK tidak ditemukan.');
+                    }
+
+                    $sebelum = $terkunci->only([
+                        'nilai_capaian',
+                        'jpm',
+                        'kategori',
+                        'deskripsi',
+                        'saran_pengembangan',
+                    ]);
+
+                    $terkunci->fill([
+                        'nilai_capaian' => $susunan['nilai_capaian'],
+                        'jpm' => $susunan['jpm'],
+                        'kategori' => $susunan['kategori'],
+                        'deskripsi' => $susunan['deskripsi'],
+                        'saran_pengembangan' => $susunan['saran_pengembangan'],
+                    ])->save();
+
+                    $this->catatPerubahan($terkunci, $sebelum, $userId);
+                });
+
+                $ringkas['berubah']++;
+            } catch (\Throwable $th) {
+                $ringkas['gagal']++;
+            }
+        }
+
+        return $ringkas;
+    }
+
+    public function statusRumusEvent(int $eventId): string
+    {
+        $baris = HasilPspk::query()
+            ->select(['id', 'event_id', 'ujian_id', 'nilai_capaian'])
+            ->where('event_id', $eventId)
+            ->whereHas('ujian', function ($query) use ($eventId) {
+                $query->where('event_id', $eventId)
+                    ->where('is_finished', 'true');
+            })
+            ->with(['ujian:id,skor_aspek'])
+            ->orderBy('id')
+            ->get();
+        if ($baris->isEmpty()) {
+            return self::STATUS_KOSONG;
+        }
+
+        $adaHanyaLama = false;
+        $adaHanyaBaru = false;
+        $adaTidakCocok = false;
+
+        foreach ($baris as $hasil) {
+            $skor = $hasil->ujian?->skor_aspek;
+            if (! is_array($skor)) {
+                $adaTidakCocok = true;
+
+                continue;
+            }
+
+            $tersimpan = array_values((array) ($hasil->nilai_capaian ?? []));
+            $cocokLama = $this->capaianSama($tersimpan, $this->levelCapaian($skor, 8, self::RUMUS_LAMA));
+            $cocokBaru = $this->capaianSama($tersimpan, $this->levelCapaian($skor, 8, self::RUMUS_BARU));
+
+            if ($cocokLama && ! $cocokBaru) {
+                $adaHanyaLama = true;
+            } elseif ($cocokBaru && ! $cocokLama) {
+                $adaHanyaBaru = true;
+            } elseif (! $cocokLama && ! $cocokBaru) {
+                $adaTidakCocok = true;
+            }
+        }
+
+        if ($adaTidakCocok || ($adaHanyaLama && $adaHanyaBaru)) {
+            return self::STATUS_CAMPURAN;
+        }
+
+        if ($adaHanyaBaru) {
+            return self::STATUS_BARU;
+        }
+
+        if ($adaHanyaLama) {
+            return self::STATUS_LAMA;
+        }
+
+        return self::STATUS_SAMA;
+    }
+
+    /**
+     * @return array{nilai_capaian: array<int, int>, jpm: float, kategori: string, deskripsi: array<string, string|null>, saran_pengembangan: array<string, string|null>}
+     */
+    private function susunLv34(array $skorAspek, int $metodeTesId, string $rumusLv4 = self::RUMUS_BARU): array
+    {
+        $levels = $this->levelCapaian($skorAspek, $metodeTesId, $rumusLv4);
+        $jpm = $this->countJpmLv34((int) array_sum($levels), $metodeTesId);
+
+        return [
+            'nilai_capaian' => $levels,
+            'jpm' => $jpm,
+            'kategori' => $this->getKategori($jpm),
+            'deskripsi' => $this->buildDeskripsiLv34($this->normalisasiSkor($skorAspek), $levels),
+            'saran_pengembangan' => $this->buildSaranLv34($this->normalisasiSkor($skorAspek), $levels, $metodeTesId),
+        ];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function levelCapaian(array $skorAspek, int $metodeTesId, string $rumusLv4): array
+    {
+        $levels = [];
+
+        foreach ($this->normalisasiSkor($skorAspek) as $val) {
+            if ($metodeTesId === 7) {
+                $levels[] = $this->getLevelPerAspekLv3($val);
+            } else {
+                $levels[] = $rumusLv4 === self::RUMUS_LAMA
+                    ? self::levelLv4($val, self::RUMUS_LAMA)
+                    : $this->getLevelPerAspekLv4($val);
+            }
+        }
+
+        return $levels;
+    }
+
+    /**
+     * @return array<string, int|float|string>
+     */
+    private function normalisasiSkor(array $skorAspek): array
+    {
+        foreach ($skorAspek as $key => $val) {
+            if (! $val) {
+                $skorAspek[$key] = 0;
+            }
+        }
+
+        return $skorAspek;
+    }
+
+    /**
+     * @return Collection<int, HasilPspk>
+     */
+    private function barisSelesai(int $eventId): Collection
+    {
+        return HasilPspk::query()
+            ->where('event_id', $eventId)
+            ->whereHas('ujian', function ($query) use ($eventId) {
+                $query->where('event_id', $eventId)
+                    ->where('is_finished', 'true');
+            })
+            ->with(['ujian:id,event_id,skor_aspek,jawaban,nilai_total,is_finished'])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @param  array<int, int|float|string|null>  $tersimpan
+     * @param  array<int, int>  $hitung
+     */
+    private function capaianSama(array $tersimpan, array $hitung): bool
+    {
+        if (count($tersimpan) !== count($hitung)) {
+            return false;
+        }
+
+        foreach ($hitung as $indeks => $level) {
+            $lama = $tersimpan[$indeks] ?? null;
+            if (! is_numeric($lama) || (int) $lama !== (int) $level) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array{nilai_capaian: array<int, int>, jpm: float, kategori: string, deskripsi: array<string, string|null>, saran_pengembangan: array<string, string|null>}  $susunan
+     */
+    private function hasilBerbeda(HasilPspk $hasil, array $susunan): bool
+    {
+        $tersimpan = array_values((array) ($hasil->nilai_capaian ?? []));
+        if (! $this->capaianSama($tersimpan, $susunan['nilai_capaian'])) {
+            return true;
+        }
+
+        $jpmLama = $hasil->jpm === null ? null : round((float) $hasil->jpm, 2);
+        if ($jpmLama !== round((float) $susunan['jpm'], 2)) {
+            return true;
+        }
+
+        if ((string) $hasil->kategori !== (string) $susunan['kategori']) {
+            return true;
+        }
+
+        if (! $this->teksSama($hasil->deskripsi, $susunan['deskripsi'])) {
+            return true;
+        }
+
+        return ! $this->teksSama($hasil->saran_pengembangan, $susunan['saran_pengembangan']);
+    }
+
+    /**
+     * @param  array<string, string|null>|null  $kiri
+     * @param  array<string, string|null>|null  $kanan
+     */
+    private function teksSama(?array $kiri, ?array $kanan): bool
+    {
+        $norm = function (?array $data): array {
+            $hasil = [];
+            foreach ((array) $data as $kunci => $nilai) {
+                $hasil[(string) $kunci] = $nilai === null ? '' : (string) $nilai;
+            }
+            ksort($hasil);
+
+            return $hasil;
+        };
+
+        return $norm($kiri) === $norm($kanan);
+    }
+
+    private function idAdmin(): int
+    {
+        $id = Auth::guard('admin')->id() ?: Auth::id();
+        if (! $id) {
+            throw new \RuntimeException('Sesi admin tidak ditemukan.');
+        }
+
+        return (int) $id;
+    }
+
+    /**
+     * @param  array<string, mixed>  $sebelum
+     */
+    private function catatPerubahan(HasilPspk $hasil, array $sebelum, int $userId): void
+    {
+        ActivityLog::create([
+            'id' => (string) Ulid::generate(true),
+            'user_id' => $userId,
+            'modul' => 'hasil-pspk',
+            'action' => 'update',
+            'model_id' => $hasil->id,
+            'old_data' => json_encode($sebelum),
+            'new_data' => json_encode($hasil->only([
+                'nilai_capaian',
+                'jpm',
+                'kategori',
+                'deskripsi',
+                'saran_pengembangan',
+            ])),
+            'ip_address' => substr((string) request()->ip(), 0, 20),
+            'user_agent' => substr((string) request()->header('User-Agent'), 0, 255),
+        ]);
+    }
+
+    private function aspekId(string $kodeAspek): int
+    {
+        if (! array_key_exists($kodeAspek, $this->memoAspekId)) {
+            $aspek = RefAspekPspk::where('kode_aspek', $kodeAspek)->first();
+            if (! $aspek) {
+                throw new \RuntimeException('Aspek PSPK tidak dikenali.');
+            }
+
+            $this->memoAspekId[$kodeAspek] = (int) $aspek->id;
+        }
+
+        return $this->memoAspekId[$kodeAspek];
+    }
+
+    private function deskripsiLv3(int $aspekId): RefDescPspk
+    {
+        if (! array_key_exists($aspekId, $this->memoDeskripsiLv3)) {
+            $desc = RefDescPspk::where('level_pspk', 3)
+                ->where('aspek_id', $aspekId)
+                ->first();
+
+            if (! $desc) {
+                throw new \RuntimeException('Deskripsi PSPK tidak ditemukan.');
+            }
+
+            $this->memoDeskripsiLv3[$aspekId] = $desc;
+        }
+
+        return $this->memoDeskripsiLv3[$aspekId];
+    }
+
+    private function saranLevel(int $levelId): RefSaranPengembangan
+    {
+        if (! array_key_exists($levelId, $this->memoSaran)) {
+            $saran = RefSaranPengembangan::where('level_pspk_id', $levelId)->first();
+            if (! $saran) {
+                throw new \RuntimeException('Saran pengembangan PSPK tidak ditemukan.');
+            }
+
+            $this->memoSaran[$levelId] = $saran;
+        }
+
+        return $this->memoSaran[$levelId];
     }
 
     private function getKategori($jpm): string

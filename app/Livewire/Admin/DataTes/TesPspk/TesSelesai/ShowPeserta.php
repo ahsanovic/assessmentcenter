@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Models\Peserta;
 use App\Models\Pspk\HasilPspk;
 use App\Models\Pspk\UjianPspk;
+use App\Services\Pspk\PspkFinishUjianService;
 use App\Services\Statistik\EventSkorRingkasanService;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -25,6 +26,8 @@ class ShowPeserta extends Component
     public $selected_id;
 
     public $tanggal_tes;
+
+    public string $rumus_dipilih = '';
 
     #[Url(as: 'q')]
     public ?string $search = '';
@@ -82,10 +85,79 @@ class ShowPeserta extends Component
         $ringkasanSkor = app(EventSkorRingkasanService::class)
             ->ringkasanPspk($this->event, $this->search, $this->tanggal_tes);
 
+        $labelRumus = null;
+        if ((int) $this->event->metode_tes_id === 8) {
+            $statusRumus = app(PspkFinishUjianService::class)
+                ->statusRumusEvent((int) $this->id_event);
+            $labelRumus = PspkFinishUjianService::labelStatusRumus($statusRumus);
+        }
+
         return view('livewire.admin.data-tes.tes-pspk.tes-selesai.show-peserta', [
             'data' => $data,
             'ringkasanSkor' => $ringkasanSkor,
+            'labelRumus' => $labelRumus,
         ]);
+    }
+
+    public function pakaiRumusConfirmation(string $rumus): void
+    {
+        if ((int) $this->event->metode_tes_id !== 8 || ! in_array($rumus, [PspkFinishUjianService::RUMUS_LAMA, PspkFinishUjianService::RUMUS_BARU], true)) {
+            $this->dispatch('toast', ['type' => 'error', 'message' => 'Kalkulasi rumus hanya untuk PSPK level 4.']);
+
+            return;
+        }
+
+        $this->rumus_dipilih = $rumus;
+        $this->dispatch('pakai-rumus-pspk-confirmation', rumus: $rumus);
+    }
+
+    #[On('pakaiRumusPspk')]
+    public function pakaiRumusPspk(): void
+    {
+        if ((int) $this->event->metode_tes_id !== 8) {
+            $this->dispatch('toast', ['type' => 'error', 'message' => 'Kalkulasi rumus hanya untuk PSPK level 4.']);
+
+            return;
+        }
+
+        try {
+            $ringkas = app(PspkFinishUjianService::class)->hitungUlangEvent(
+                (int) $this->id_event,
+                $this->rumus_dipilih
+            );
+
+            if ($ringkas['diproses'] === 0) {
+                $this->dispatch('toast', ['type' => 'info', 'message' => 'Tidak ada hasil selesai pada event ini']);
+
+                return;
+            }
+
+            if ($ringkas['gagal'] > 0) {
+                $this->dispatch('toast', [
+                    'type' => 'error',
+                    'message' => $ringkas['berubah'].' peserta diperbarui, '.$ringkas['tetap'].' sudah sesuai, '.$ringkas['gagal'].' gagal',
+                ]);
+
+                return;
+            }
+
+            if ($ringkas['berubah'] === 0) {
+                $this->dispatch('toast', ['type' => 'info', 'message' => 'Semua hasil sudah sesuai rumus ini']);
+
+                return;
+            }
+
+            $this->dispatch('toast', [
+                'type' => 'success',
+                'message' => $ringkas['berubah'].' peserta diperbarui, '.$ringkas['tetap'].' sudah sesuai',
+            ]);
+        } catch (\RuntimeException $e) {
+            $this->dispatch('toast', ['type' => 'error', 'message' => $e->getMessage()]);
+        } catch (\Throwable $th) {
+            $this->dispatch('toast', ['type' => 'error', 'message' => 'Gagal menghitung ulang hasil PSPK']);
+        } finally {
+            $this->rumus_dipilih = '';
+        }
     }
 
     public function setUjianKeBelumSelesaiConfirmation($id)

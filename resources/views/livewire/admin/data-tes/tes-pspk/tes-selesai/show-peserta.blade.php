@@ -42,7 +42,22 @@
                             </div>
                     </x-monitoring.filter-panel>
                     <x-monitoring.skor-ringkasan-panel :ringkasan="$ringkasanSkor" />
-                    <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+                    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-3">
+                        @if ((int) $event->metode_tes_id === 8)
+                            <span class="badge border text-dark me-auto">{{ $labelRumus }}</span>
+                            <button type="button" class="btn btn-sm btn-icon-text btn-primary" wire:click="pakaiRumusConfirmation('baru')" wire:loading.attr="disabled" wire:target="pakaiRumusPspk">
+                                <span wire:ignore>
+                                    <i class="btn-icon-prepend" data-feather="repeat"></i>
+                                </span>
+                                Pakai rumus baru
+                            </button>
+                            <button type="button" class="btn btn-sm btn-icon-text btn-outline-secondary" wire:click="pakaiRumusConfirmation('lama')" wire:loading.attr="disabled" wire:target="pakaiRumusPspk">
+                                <span wire:ignore>
+                                    <i class="btn-icon-prepend" data-feather="rotate-ccw"></i>
+                                </span>
+                                Pakai rumus lama
+                            </button>
+                        @endif
                         <x-btn-download 
                             :route="'admin.tes-selesai.pspk.download-rekap'"
                             :params="[$event->id]"
@@ -165,6 +180,27 @@
 </div>
 @push('js')
     <script>
+        window.addEventListener('pakai-rumus-pspk-confirmation', (event) => {
+            const detail = event.detail || {};
+            const rumus = detail.rumus || (Array.isArray(detail) ? detail[0] : '');
+            const baru = rumus === 'baru';
+            Swal.fire({
+                title: baru ? 'Pakai rumus baru?' : 'Pakai rumus lama?',
+                html: baru
+                    ? 'Seluruh peserta <b>selesai</b> pada event ini dihitung ulang dengan range <b>0–3 = level 2</b>, <b>4–8 = level 3</b>, <b>9–18 = level 4</b>. Jawaban tidak diubah. Event lain tidak ikut berubah.'
+                    : 'Seluruh peserta <b>selesai</b> pada event ini dihitung ulang dengan range <b>0–4 = level 2</b>, <b>5–9 = level 3</b>, <b>10–18 = level 4</b>. Jawaban tidak diubah. Event lain tidak ikut berubah.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: baru ? '#3085d6' : '#6c757d',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Ya, hitung ulang',
+                cancelButtonText: 'Batal'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Livewire.dispatch('pakaiRumusPspk');
+                }
+            });
+        });
         window.addEventListener('set-ujian-ke-belum-selesai-confirmation', () => {
             Swal.fire({
                 title: 'Set ujian ke belum selesai?',
